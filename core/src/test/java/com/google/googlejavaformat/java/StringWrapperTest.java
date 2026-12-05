@@ -252,4 +252,115 @@ public class ReproBug {
             }
             """);
   }
+  private static String format(String input) throws Exception {
+    return new Formatter().formatSourceAndFixImports(input);
+  }
+
+  private static String wrapInMethod(String statement) {
+    return "class T {\n  void f(Object cd, Object x, Object y) {\n    " + statement + "\n  }\n}\n";
+  }
+
+  @Test
+  public void joinsRedundantConcatenation() throws Exception {
+    String input =
+        """
+        class Repro {
+          void f(Cd cd, PatchSet patchSet) {
+              throw new IllegalStateException(String.format(
+                  "SubmitRuleEvaluator.evaluate for change %s " +
+                  "returned empty list for %s in %s",
+                  cd.getId(),
+                  patchSet.getId(),
+                  cd.change().getProject().get()));
+          }
+        }
+        """;
+    String expected =
+        """
+        class Repro {
+          void f(Cd cd, PatchSet patchSet) {
+            throw new IllegalStateException(
+                String.format(
+                    "SubmitRuleEvaluator.evaluate for change %s returned empty list for %s in %s",
+                    cd.getId(), patchSet.getId(), cd.change().getProject().get()));
+          }
+        }
+        """;
+    assertThat(format(input)).isEqualTo(expected);
+    assertThat(format(expected)).isEqualTo(expected);
+  }
+
+  @Test
+  public void joinsAroundNonLiterals() throws Exception {
+    assertThat(format(wrapInMethod("Object z = x + \"a\" + \"b\" + y;")))
+        .isEqualTo(wrapInMethod("Object z = x + \"ab\" + y;"));
+  }
+
+  @Test
+  public void doesNotJoinAcrossLines() throws Exception {
+    String longPrefix = "a".repeat(40);
+    String input =
+        wrapInMethod("Object z = \"" + longPrefix + " \" + \"" + longPrefix + " \" + \"zzzz zzzz\";");
+    String output = format(input);
+    assertThat(output).contains("+ \"");
+    assertThat(format(output)).isEqualTo(output);
+  }
+
+  @Test
+  public void doesNotJoinAcrossComments() throws Exception {
+    String block = wrapInMethod("Object z = \"a\" /* c */ + \"b\";");
+    assertThat(format(block)).isEqualTo(block);
+    String line = wrapInMethod("Object z = \"a\" // c\n        + \"b\";");
+    assertThat(format(line)).contains("// c");
+    assertThat(format(line)).contains("+ \"b\"");
+  }
+
+  @Test
+  public void doesNotJoinTextBlocks() throws Exception {
+    String input = wrapInMethod("Object z = \"\"\"\n        a\n        \"\"\" + \"b\";");
+    assertThat(format(input)).contains("+ \"b\"");
+    String input2 = wrapInMethod("Object z = \"b\" + \"\"\"\n        a\n        \"\"\";");
+    assertThat(format(input2)).contains("\"b\"\n");
+    assertThat(format(input2)).contains("+ \"\"\"");
+  }
+
+  @Test
+  public void octalEscapeBoundary() throws Exception {
+    String unsafe = wrapInMethod("Object z = \"\\0\" + \"12\";");
+    assertThat(format(unsafe)).isEqualTo(unsafe);
+    String unsafe2 = wrapInMethod("Object z = \"a\\12\" + \"3\";");
+    assertThat(format(unsafe2)).isEqualTo(unsafe2);
+    assertThat(format(wrapInMethod("Object z = \"\\n\" + \"12\";")))
+        .isEqualTo(wrapInMethod("Object z = \"\\n12\";"));
+    assertThat(format(wrapInMethod("Object z = \"\\0\" + \"8\";")))
+        .isEqualTo(wrapInMethod("Object z = \"\\08\";"));
+    assertThat(format(wrapInMethod("Object z = \"\\\\0\" + \"12\";")))
+        .isEqualTo(wrapInMethod("Object z = \"\\\\012\";"));
+    assertThat(format(wrapInMethod("Object z = \"\\47\" + \"1\";")))
+        .isEqualTo(wrapInMethod("Object z = \"\\471\";"));
+  }
+
+  @Test
+  public void doesNotJoinParenthesized() throws Exception {
+    String input = wrapInMethod("Object z = \"a\" + (\"b\");");
+    assertThat(format(input)).isEqualTo(input);
+  }
+
+  @Test
+  public void reflowDisabledKeepsConcatenation() throws Exception {
+    String input = wrapInMethod("Object z = \"a\" + \"b\";");
+    assertThat(new Formatter().formatSource(input)).isEqualTo(input);
+  }
+
+  @Test
+  public void respectsCharacterRanges() throws Exception {
+    String input = wrapInMethod("Object z = \"a\" + \"b\";");
+    assertThat(
+            StringWrapper.wrap(
+                100,
+                input,
+                new Formatter(),
+                ImmutableRangeSet.of(Range.closedOpen(0, 5))))
+        .isEqualTo(input);
+  }
 }
