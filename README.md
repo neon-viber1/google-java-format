@@ -219,6 +219,11 @@ and each of them can be turned off:
 *   `--cleanup=false` disables small cleanups such as removing redundant
     semicolons, empty annotation parentheses (`@Foo()` to `@Foo`), and
     parentheses around a single lambda parameter (`(x) -> ...` to `x -> ...`).
+    Cleanups also escape whitespace characters other than ASCII space in string
+    and character literals (but not text blocks), and replace octal escapes and
+    the `\u0008`, `\u0009` and `\u000c` Unicode escapes with the corresponding
+    special escape sequence (`\b`, `\t`, `\n`, `\f`, `\r`, `\"`, `\'`, `\\`), as
+    described in Google Java Style 2.3.1 and 2.3.2.
     Cleanups are enabled by default, and only apply to the lines being
     formatted.
 *   `--skip-sorting-imports` and `--skip-removing-unused-imports` disable import
