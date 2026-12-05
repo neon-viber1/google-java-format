@@ -128,6 +128,8 @@ final class JavaCommentsHelper implements CommentsHelper {
   private static final Pattern LINE_COMMENT_MISSING_SPACE_PREFIX =
       Pattern.compile("^(//+)[^\\s/]", Pattern.UNICODE_CHARACTER_CLASS);
 
+  private static final Pattern LINE_COMMENT_TODO = Pattern.compile("^//+\\s*TODO\\b");
+
   // Preserve special `//noinspection` and `//$NON-NLS-x$` comments used by IDEs, which cannot
   // contain leading spaces.
   private static final Pattern LINE_COMMENT_NO_SPACE_PREFIX =
@@ -162,17 +164,27 @@ final class JavaCommentsHelper implements CommentsHelper {
         result.add(line);
         continue;
       }
+      // Continuation lines of a TODO are indented by an extra space, so that IDEs treat them as
+      // part of the same TODO.
+      boolean todo = LINE_COMMENT_TODO.matcher(line).find();
+      String continuationPrefix = todo ? "// " : "//";
       while (line.length() + column0 > options.maxLineLength()) {
         int idx = options.maxLineLength() - column0;
         // only break on breaking whitespace characters, and ignore the leading `// `
         while (idx >= 2 && !CharMatcher.breakingWhitespace().matches(line.charAt(idx))) {
           idx--;
         }
-        if (idx <= 2) {
+        // don't break before the first word, which would leave an empty fragment
+        int firstWord = 2;
+        while (firstWord < line.length()
+            && CharMatcher.breakingWhitespace().matches(line.charAt(firstWord))) {
+          firstWord++;
+        }
+        if (idx <= 2 || idx < firstWord) {
           break;
         }
         result.add(line.substring(0, idx));
-        line = "//" + line.substring(idx);
+        line = continuationPrefix + line.substring(idx);
       }
       result.add(line);
     }
