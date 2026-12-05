@@ -1419,4 +1419,83 @@ class T {
         """;
     assertThat(new Formatter().formatSource(input)).isEqualTo(expected);
   }
+
+  private static final String LONG_TEXT =
+      "We still have a lot of work to do here. We still have a lot of work to do here. "
+          + "We still have a lot of work to do here. We still have a lot of work to do here.";
+
+  private static String classWithComment(String comment) {
+    return "class T {\n  void f() {\n    " + comment + "\n  }\n}\n";
+  }
+
+  @Test
+  public void todoLineCommentContinuationIsIndented() throws Exception {
+    String input = classWithComment("// TODO: " + LONG_TEXT);
+    String expected =
+        """
+        class T {
+          void f() {
+            // TODO: We still have a lot of work to do here. We still have a lot of work to do here. We
+            //  still have a lot of work to do here. We still have a lot of work to do here.
+          }
+        }
+        """;
+    String output = new Formatter().formatSource(input);
+    assertThat(output).isEqualTo(expected);
+    assertThat(new Formatter().formatSource(output)).isEqualTo(expected);
+  }
+
+  @Test
+  public void todoLineCommentWithThreeLines() throws Exception {
+    String input = classWithComment("// TODO(user): " + LONG_TEXT + " " + LONG_TEXT);
+    String output = new Formatter().formatSource(input);
+    String[] lines = output.split("\n");
+    assertThat(lines[2]).startsWith("    // TODO(user): We");
+    assertThat(lines[3]).startsWith("    //  ");
+    assertThat(lines[4]).startsWith("    //  ");
+    assertThat(lines[5]).startsWith("    //  ");
+    for (String line : lines) {
+      assertThat(line.length()).isAtMost(100);
+    }
+    assertThat(new Formatter().formatSource(output)).isEqualTo(output);
+  }
+
+  @Test
+  public void nonTodoLineCommentContinuationUnchanged() throws Exception {
+    String input = classWithComment("// " + LONG_TEXT);
+    String expected =
+        """
+        class T {
+          void f() {
+            // We still have a lot of work to do here. We still have a lot of work to do here. We still have
+            // a lot of work to do here. We still have a lot of work to do here.
+          }
+        }
+        """;
+    assertThat(new Formatter().formatSource(input)).isEqualTo(expected);
+  }
+
+  @Test
+  public void shortTodoWithContinuationUnchanged() throws Exception {
+    String input = classWithComment("// TODO: first line\n    //  second line");
+    assertThat(new Formatter().formatSource(input)).isEqualTo(input);
+  }
+
+  @Test
+  public void todoLineCommentContinuationWithOptions() throws Exception {
+    String input = classWithComment("// TODO: " + LONG_TEXT);
+    Formatter formatter =
+        new Formatter(
+            JavaFormatterOptions.builder()
+                .style(Style.AOSP.toBuilder().maxLineLength(80).build())
+                .build());
+    String output = formatter.formatSource(input);
+    String[] lines = output.split("\n");
+    assertThat(lines[2]).startsWith("        // TODO: We");
+    assertThat(lines[3]).startsWith("        //  ");
+    for (String line : lines) {
+      assertThat(line.length()).isAtMost(80);
+    }
+    assertThat(formatter.formatSource(output)).isEqualTo(output);
+  }
 }
