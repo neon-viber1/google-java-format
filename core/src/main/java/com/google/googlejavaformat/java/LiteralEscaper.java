@@ -78,6 +78,12 @@ final class LiteralEscaper {
         if (j + 4 <= n && isHex(text, j, j + 4)) {
           int value = Integer.parseInt(text.substring(j, j + 4), 16);
           String special = value == 8 ? "\\b" : value == 9 ? "\\t" : value == 12 ? "\\f" : null;
+          if (value == '\\') {
+            // \u005c is translated to a backslash, which starts an escape sequence with whatever
+            // follows. Don't try to interpret the rest of the literal.
+            sb.append(text, i, n);
+            break;
+          }
           sb.append(special != null ? special : text.substring(i, j + 4));
           i = j + 4;
           continue;

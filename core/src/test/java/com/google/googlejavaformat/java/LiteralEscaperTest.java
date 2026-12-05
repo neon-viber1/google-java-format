@@ -115,6 +115,14 @@ public class LiteralEscaperTest {
   }
 
   @Test
+  public void unicodeBackslashEscapeFollowedByEscape() throws Exception {
+    for (String literal :
+        ImmutableList.of("\"\\u005c\\011\"", "\"\\u005c\\010\"", "\"\\u005c\\\\u0009\"")) {
+      assertThat(format(literal)).isEqualTo(literal);
+    }
+  }
+
+  @Test
   public void escapedBackslashesRespected() throws Exception {
     assertThat(format("\"\\\\011\"")).isEqualTo("\"\\\\011\"");
     assertThat(format("\"\\\\u0009\"")).isEqualTo("\"\\\\u0009\"");
