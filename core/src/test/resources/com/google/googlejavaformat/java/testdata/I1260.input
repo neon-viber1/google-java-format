@@ -1,0 +1,14 @@
+class Xyz {
+  void foo() {
+    int i = 0;
+switch (i) {
+          case 18:
+            { /* Break so we don't hit fall-through warning: */ break;/* ignore STRING */
+            }
+          default:
+            { /* Break so we don't hit fall-through warning: */ break;/* ignore STRING */
+            }
+          }
+    { /* c */ int x = 1; }
+    if (i > 0) { /* d */ foo(); }
+  }}

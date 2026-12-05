@@ -2364,8 +2364,10 @@ class JavaInputAstVisitor extends TreePathScanner<Void, Void> {
       }
     } else {
       builder.open(ZERO);
-      builder.open(plusTwo);
+      // Emit the `{` before opening the indented level, so that a trailing comment that is broken
+      // onto its own line is indented once, at the same level as the statements.
       tokenBreakTrailingComment("{", plusTwo);
+      builder.open(plusTwo);
       if (allowLeadingBlankLine == AllowLeadingBlankLine.NO) {
         builder.blankLineWanted(BlankLineWanted.NO);
       } else {
