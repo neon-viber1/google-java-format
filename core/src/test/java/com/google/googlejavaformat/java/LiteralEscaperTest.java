@@ -123,6 +123,17 @@ public class LiteralEscaperTest {
   }
 
   @Test
+  public void octalEscapeFollowedByUnicodeDigit() throws Exception {
+    for (String literal :
+        ImmutableList.of("\"\\11\\u0031\"", "\"\\0\\u0031\"")) {
+      assertThat(format(literal)).isEqualTo(literal);
+    }
+    // A full three-digit octal escape cannot be extended.
+    assertThat(format("\"\\011\\u0039\"")).isEqualTo("\"\\t\\u0039\"");
+    assertThat(format("\"\\011\\u0031\"")).isEqualTo("\"\\t\\u0031\"");
+  }
+
+  @Test
   public void escapedBackslashesRespected() throws Exception {
     assertThat(format("\"\\\\011\"")).isEqualTo("\"\\\\011\"");
     assertThat(format("\"\\\\u0009\"")).isEqualTo("\"\\\\u0009\"");

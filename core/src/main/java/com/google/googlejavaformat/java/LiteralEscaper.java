@@ -96,6 +96,10 @@ final class LiteralEscaper {
           end++;
         }
         String special = octal(Integer.parseInt(text.substring(j, end), 8));
+        if (end - j < max && startsUnicodeOctalDigit(text, end)) {
+          // A Unicode escape for an octal digit extends this octal escape; leave it alone.
+          special = null;
+        }
         sb.append(special != null ? special : text.substring(i, end));
         i = end;
         continue;
@@ -108,6 +112,26 @@ final class LiteralEscaper {
       i = j + 1;
     }
     return sb.toString();
+  }
+
+  /// Returns true if a Unicode escape for an octal digit (0-7) starts at `pos`.
+  private static boolean startsUnicodeOctalDigit(String s, int pos) {
+    int n = s.length();
+    if (pos >= n || s.charAt(pos) != '\\') {
+      return false;
+    }
+    int j = pos + 1;
+    if (j >= n || s.charAt(j) != 'u') {
+      return false;
+    }
+    while (j < n && s.charAt(j) == 'u') {
+      j++;
+    }
+    if (j + 4 > n || !isHex(s, j, j + 4)) {
+      return false;
+    }
+    int value = Integer.parseInt(s.substring(j, j + 4), 16);
+    return value >= '0' && value <= '7';
   }
 
   private static boolean isHex(String s, int from, int to) {
