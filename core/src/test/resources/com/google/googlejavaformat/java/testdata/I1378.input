@@ -1,0 +1,53 @@
+class I1378 {
+    boolean flag = true;
+
+    String a = flag
+        ? """
+          yes
+          """
+        : """
+          no
+          """;
+
+    String d = flag ?
+        """
+        yes
+        """
+        :
+        """
+        no
+        """;
+
+    String one = flag ? """
+        yes
+        """ : "no";
+
+    String other = flag ? "yes" : """
+        no
+        """;
+
+    String chained = flag ? """
+        a
+        """ : flag ? """
+        b
+        """ : """
+        c
+        """;
+
+    String formatted = flag ? """
+        a %s
+        """.formatted(a) : "";
+
+    String f(boolean x) {
+        g(x ? """
+            a
+            """ : """
+            b
+            """);
+        return x ? """
+            a
+            """ : "b";
+    }
+
+    void g(String s) {}
+}

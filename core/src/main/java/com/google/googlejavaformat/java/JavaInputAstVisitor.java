@@ -738,14 +738,44 @@ class JavaInputAstVisitor extends TreePathScanner<Void, Void> {
     scan(node.getCondition(), null);
     builder.breakOp(" ");
     token("?");
-    builder.space();
-    scan(node.getTrueExpression(), null);
+    visitConditionalOperand(node.getTrueExpression());
     builder.breakOp(" ");
     token(":");
-    builder.space();
-    scan(node.getFalseExpression(), null);
+    visitConditionalOperand(node.getFalseExpression());
     builder.close();
     return null;
+  }
+
+  // The opening delimiter of a text block must start a new line, so an operand that begins with a
+  // text block is moved onto its own line below the `?` or `:`.
+  private void visitConditionalOperand(ExpressionTree operand) {
+    if (startsWithTextBlock(operand)) {
+      builder.open(plusFour);
+      builder.forcedBreak();
+      scan(operand, null);
+      builder.close();
+    } else {
+      builder.space();
+      scan(operand, null);
+    }
+  }
+
+  private boolean startsWithTextBlock(ExpressionTree expression) {
+    while (true) {
+      switch (expression.getKind()) {
+        case STRING_LITERAL:
+          return getSourceForNode(expression, getCurrentPath()).startsWith(TEXT_BLOCK_DELIMITER);
+        case MEMBER_SELECT:
+          expression = ((MemberSelectTree) expression).getExpression();
+          break;
+        case METHOD_INVOCATION:
+          expression = ((MethodInvocationTree) expression).getMethodSelect();
+          break;
+        default:
+          return false;
+      }
+    }
+
   }
 
   @Override
