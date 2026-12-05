@@ -113,11 +113,12 @@ def main(argv=None):
     return 1
 
   # Run git from the user's directory so that relative pathspecs (".", "../x")
-  # are resolved by git itself. Without --relative, diff paths are root-relative.
+  # are resolved by git itself. --no-relative keeps diff paths root-relative even
+  # with diff.relative=true.
   # Fixed prefixes keep the output independent of diff.noprefix and
   # diff.mnemonicPrefix.
   diff = run_git(['diff', '-U0', '--no-color', '--no-ext-diff',
-                  '--src-prefix=a/', '--dst-prefix=b/',
+                  '--no-relative', '--src-prefix=a/', '--dst-prefix=b/',
                   '--diff-filter=ACMR', args.commit, '--'] + paths)
   if diff.returncode != 0:
     sys.stderr.write(diff.stderr)

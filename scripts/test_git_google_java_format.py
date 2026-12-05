@@ -154,6 +154,17 @@ class GitTest(unittest.TestCase):
       self.assertEqual(1, len(self.log()), path)
       self.assertTrue(self.log()[0].endswith(os.path.join('sub', 'B.java')))
 
+  def test_diff_relative_config(self):
+    self.git('config', 'diff.relative', 'true')
+    self.write('sub/B.java', 'a\n')
+    self.git('add', 'sub/B.java')
+    self.git('commit', '-q', '-m', 'sub')
+    self.write('sub/B.java', 'X\n')
+    r = self.run_script(cwd=os.path.join(self.repo, 'sub'))
+    self.assertEqual(0, r.returncode, r.stderr)
+    self.assertEqual(1, len(self.log()))
+    self.assertTrue(self.log()[0].endswith(os.path.join('sub', 'B.java')))
+
   def test_diff_prefix_config(self):
     self.git('config', 'diff.noprefix', 'true')
     self.write('A.java', 'a\nb\nX\nd\n')
