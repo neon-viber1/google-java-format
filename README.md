@@ -28,6 +28,32 @@ The formatter can act on whole files, on limited lines (`--lines`), on specific
 offsets (`--offset`), passing through to standard-out (default) or altered
 in-place (`--replace`).
 
+#### Formatting part of a file
+
+`--lines` takes 1-based, inclusive `start:end` ranges and can be repeated;
+`--offset` and `--length` select ranges by character position. The formatter
+cannot reformat arbitrary regions of a program, though. It always formats whole
+sections, so it widens the requested range to include the sections it can
+format, and that can include comments that come before the first token of the
+range. Lines outside the requested range can therefore change. For example,
+formatting only line 10 of a file also rewrote the Javadoc comment on lines
+5-6, because it precedes the class declaration containing that line.
+
+Some steps are not limited to the requested range. In the runs used to write
+this section, import sorting (`--skip-sorting-imports`) and unused import
+removal (`--skip-removing-unused-imports`) changed imports outside the range, as
+did Javadoc formatting (`--skip-javadoc-formatting`) for a Javadoc comment
+attached to a widened section. Passing these `--skip-*` flags avoids those
+changes, but even with all of them the output is limited to the widened
+sections, not strictly to the requested lines. Long-string reflowing
+(`--skip-reflowing-long-strings`) only applies to string literals that overlap
+the requested range.
+
+See also the FAQ entry
+[I ran it in change-only-modified-lines mode, but it reformatted lines I never touched](https://github.com/google/google-java-format/wiki/FAQ#i-ran-it-in-change-only-modified-lines-mode-but-it-reformatted-lines-i-never-touched).
+`google-java-format-diff.py` passes `--lines` to the formatter, so the same
+widening applies to it.
+
 Option `--help` will print full usage details; including built-in documentation
 about other flags, such as `--style`, `--max-line-length`, `--fix-imports-only`,
 `--skip-sorting-imports`, `--skip-removing-unused-import`,
