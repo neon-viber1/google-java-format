@@ -64,7 +64,13 @@ final class JavaCommentsHelper implements CommentsHelper {
     Iterator<String> it = Newlines.lineIterator(text);
     while (it.hasNext()) {
       if (tok.isSlashSlashComment()) {
-        lines.add(CharMatcher.whitespace().trimFrom(it.next()));
+        String line = CharMatcher.whitespace().trimFrom(it.next());
+        // Tabs in line comments are replaced with spaces, as they are elsewhere in the output.
+        // Markdown Javadoc comments are left alone, since tabs can be significant in code blocks.
+        if (!markdownJavadocPositions.contains(tok.getPosition())) {
+          line = line.replace('\t', ' ');
+        }
+        lines.add(line);
       } else {
         lines.add(CharMatcher.whitespace().trimTrailingFrom(it.next()));
       }

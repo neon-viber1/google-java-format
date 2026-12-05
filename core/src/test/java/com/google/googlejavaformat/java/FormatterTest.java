@@ -319,6 +319,29 @@ public final class FormatterTest {
   }
 
   @Test
+  public void lineCommentTabsReplacedWithSpaces() throws FormatterException {
+    String input =
+        "class T {\n"
+            + "  // here is tab \t.\n"
+            + "  //\tafter slashes\n"
+            + "  // multiple\t\ttabs\n"
+            + "  // trailing tab\t\n"
+            + "  int\tx;\n"
+            + "}\n";
+    String expect =
+        "class T {\n"
+            + "  // here is tab  .\n"
+            + "  // after slashes\n"
+            + "  // multiple  tabs\n"
+            + "  // trailing tab\n"
+            + "  int x;\n"
+            + "}\n";
+    String output = new Formatter().formatSource(input);
+    assertThat(output).isEqualTo(expect);
+    assertThat(new Formatter().formatSource(output)).isEqualTo(output);
+  }
+
+  @Test
   public void lineCommentTrailingThinSpace() throws FormatterException {
     // The Unicode thin space is matched by CharMatcher.whitespace() but not trim().
     String input = "class T {\n  // asd\u2009\n}\n";
