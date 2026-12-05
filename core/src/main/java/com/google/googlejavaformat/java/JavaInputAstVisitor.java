@@ -849,13 +849,12 @@ class JavaInputAstVisitor extends TreePathScanner<Void, Void> {
     builder.open(ZERO);
     typeDeclarationModifiers(node.getModifiers());
     builder.open(plusFour);
+    builder.open(plusFour);
     token("enum");
     builder.breakOp(" ");
     visit(node.getSimpleName());
     builder.close();
-    builder.close();
     if (!node.getImplementsClause().isEmpty()) {
-      builder.open(plusFour);
       builder.breakOp(" ");
       builder.open(plusFour);
       token("implements");
@@ -872,8 +871,9 @@ class JavaInputAstVisitor extends TreePathScanner<Void, Void> {
       }
       builder.close();
       builder.close();
-      builder.close();
     }
+    builder.close();
+    builder.close();
     builder.space();
     tokenBreakTrailingComment("{", plusTwo);
     ArrayList<VariableTree> enumConstants = new ArrayList<>();
@@ -956,11 +956,11 @@ class JavaInputAstVisitor extends TreePathScanner<Void, Void> {
     boolean hasSuperInterfaceTypes = !node.getImplementsClause().isEmpty();
     token("record");
     builder.space();
+    builder.open(plusFour);
     visit(node.getSimpleName());
     if (!node.getTypeParameters().isEmpty()) {
       token("<");
     }
-    builder.open(plusFour);
     {
       if (!node.getTypeParameters().isEmpty()) {
         typeParametersRest(node.getTypeParameters(), hasSuperInterfaceTypes ? plusFour : ZERO);
@@ -2211,11 +2211,11 @@ class JavaInputAstVisitor extends TreePathScanner<Void, Void> {
     boolean hasPermitsTypes = !permitsTypes.isEmpty();
     token(node.getKind() == Tree.Kind.INTERFACE ? "interface" : "class");
     builder.space();
+    builder.open(plusFour);
     visit(node.getSimpleName());
     if (!node.getTypeParameters().isEmpty()) {
       token("<");
     }
-    builder.open(plusFour);
     {
       if (!node.getTypeParameters().isEmpty()) {
         typeParametersRest(
