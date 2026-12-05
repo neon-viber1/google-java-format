@@ -1,0 +1,23 @@
+/** Tetsing. */
+public class Test // comment
+    implements Runnable, Cloneable {
+
+}
+
+class A // comment
+extends Object {}
+
+class B // comment
+implements Runnable {}
+
+interface C // comment
+extends Runnable, Cloneable {}
+
+class D<T> // comment
+implements Runnable {}
+
+enum E // comment
+implements Runnable { X; public void run() {} }
+
+record R(int x) // comment
+implements Runnable { public void run() {} }
