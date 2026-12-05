@@ -35,6 +35,14 @@ enum CleanupPass {
           cleanups.unit(), cleanups.contents(), cleanups.toks(), cleanups.ranges());
     }
   },
+  /// Escapes whitespace and uses special escape sequences in string and character literals.
+  LITERAL_ESCAPES {
+    @Override
+    ImmutableList<Replacement> findReplacements(Cleanups cleanups) throws FormatterException {
+      return LiteralEscaper.findReplacements(
+          cleanups.contents(), cleanups.toks(), cleanups.ranges());
+    }
+  },
   /// Reorders modifiers into JLS order.
   REORDER_MODIFIERS {
     @Override
