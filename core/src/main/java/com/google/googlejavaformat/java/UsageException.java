@@ -51,7 +51,8 @@ Options:
   --skip-removing-unused-imports
     Do not remove unused imports. Imports will still be sorted.
   --skip-reflowing-long-strings
-    Do not reflow string literals that exceed the column limit.
+    Do not reflow string literals that exceed the column limit, or join adjacent string
+    literals on one line.
   --skip-javadoc-formatting
     Do not reformat javadoc.
   --skip-reordering-modifiers

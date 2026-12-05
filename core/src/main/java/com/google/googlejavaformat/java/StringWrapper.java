@@ -34,6 +34,7 @@ import com.sun.source.tree.Tree;
 import com.sun.source.tree.Tree.Kind;
 import com.sun.source.util.TreePath;
 import com.sun.source.util.TreePathScanner;
+import com.sun.source.util.TreeScanner;
 import com.sun.tools.javac.tree.JCTree;
 import com.sun.tools.javac.util.Context;
 import com.sun.tools.javac.util.Position;
@@ -70,6 +71,24 @@ public final class StringWrapper {
       final int columnLimit, String input, Formatter formatter, RangeSet<Integer> characterRanges)
       throws FormatterException {
     JavaFormatterOptions options = formatter.options();
+    {
+      // Join adjacent string literals that ended up on the same line.
+      List<Replacement> merges = getMergeReplacements(columnLimit, input, options, characterRanges);
+      if (!merges.isEmpty()) {
+        Edit merged = Edit.apply(input, merges);
+        // The merged text must evaluate to the same program.
+        verifySameAst(input, merged.contents());
+        // Reformat the touched ranges, since the shorter literals may change the layout.
+        RangeSet<Integer> mergedRanges = merged.mapRanges(characterRanges.asRanges());
+        Edit reformatted =
+            Edit.apply(
+                merged.contents(),
+                formatter.getFormatReplacements(
+                    merged.contents(), mergedRanges.asRanges()));
+        input = reformatted.contents();
+        characterRanges = reformatted.mapRanges(mergedRanges.asRanges());
+      }
+    }
     if (!needWrapping(columnLimit, input, options)) {
       // fast path
       return input;
@@ -114,6 +133,150 @@ public final class StringWrapper {
     }
 
     return result;
+  }
+
+  private static void verifySameAst(String before, String after) throws FormatterException {
+    String expected = parse(before, /* allowStringFolding= */ true).toString();
+    String actual;
+    try {
+      actual = parse(after, /* allowStringFolding= */ true).toString();
+    } catch (FormatterException e) {
+      throw somethingHasGoneTerriblyWrong(
+          "it would produce code that does not parse (" + e.getMessage() + ")", after, before);
+    }
+    if (!expected.equals(actual)) {
+      throw somethingHasGoneTerriblyWrong("it would unexpectedly change the AST", actual, expected);
+    }
+  }
+
+  /// Returns replacements that join adjacent string literals of a `+` concatenation which are on
+  /// the same line, and lie within the given ranges.
+  private static List<Replacement> getMergeReplacements(
+      int columnLimit, String input, JavaFormatterOptions options, RangeSet<Integer> ranges)
+      throws FormatterException {
+    JCTree.JCCompilationUnit unit = parse(input, /* allowStringFolding= */ false);
+    Position.LineMap lineMap = unit.getLineMap();
+    List<Replacement> result = new ArrayList<>();
+    new TreeScanner<Void, Void>() {
+      @Override
+      public Void visitBinary(BinaryTree tree, Void unused) {
+        if (tree.getKind() != Kind.PLUS) {
+          return super.visitBinary(tree, unused);
+        }
+        // Flatten the whole chain, and scan the operands of nested chains separately.
+        List<Tree> flat = new ArrayList<>();
+        ArrayDeque<Tree> todo = new ArrayDeque<>();
+        todo.add(tree);
+        while (!todo.isEmpty()) {
+          Tree next = todo.removeFirst();
+          if (next.getKind() == Kind.PLUS) {
+            BinaryTree bt = (BinaryTree) next;
+            todo.addFirst(bt.getRightOperand());
+            todo.addFirst(bt.getLeftOperand());
+          } else {
+            flat.add(next);
+          }
+        }
+        int i = 0;
+        while (i < flat.size()) {
+          int j = i + 1;
+          if (isMergeable(flat.get(i))) {
+            while (j < flat.size()
+                && isMergeable(flat.get(j))
+                && canJoin(flat.get(j - 1), flat.get(j))) {
+              j++;
+            }
+            if (j - i > 1) {
+              addMerge(flat.subList(i, j));
+            }
+          }
+          i = j;
+        }
+        for (Tree operand : flat) {
+          scan(operand, null);
+        }
+        return null;
+      }
+
+      private boolean isMergeable(Tree tree) {
+        return tree.getKind() == Kind.STRING_LITERAL
+            && !input.startsWith(TEXT_BLOCK_DELIMITER, getStartPosition(tree));
+      }
+
+      private String body(Tree tree) {
+        return input.substring(getStartPosition(tree) + 1, getEndPosition(tree, unit) - 1);
+      }
+
+      private boolean canJoin(Tree left, Tree right) {
+        int leftEnd = getEndPosition(left, unit);
+        int rightStart = getStartPosition(right);
+        CharSequence gap = input.subSequence(leftEnd, rightStart);
+        if (!CharMatcher.whitespace().or(CharMatcher.is('+')).matchesAllOf(gap)
+            || gap.chars().anyMatch(c -> c == '\n' || c == '\r')) {
+          return false;
+        }
+        String l = body(left);
+        String r = body(right);
+        if (l.contains("\\u") || r.contains("\\u")) {
+          return false;
+        }
+        return !endsInOpenOctalEscape(l) || r.isEmpty() || !isOctalDigit(r.charAt(0));
+      }
+
+      private void addMerge(List<Tree> run) {
+        int start = getStartPosition(run.get(0));
+        int end = getEndPosition(run.get(run.size() - 1), unit);
+        if (!ranges.encloses(Range.closedOpen(start, end))) {
+          return;
+        }
+        // Leave lines that are too long to the reflowing of long strings.
+        int lineEnd = end;
+        while (lineEnd < input.length() && Newlines.hasNewlineAt(input, lineEnd) == -1) {
+          lineEnd++;
+        }
+        int lineStart = lineMap.getStartPosition(lineMap.getLineNumber(start));
+        if (options.visualLength(input, lineStart, lineEnd) > columnLimit) {
+          return;
+        }
+        StringBuilder sb = new StringBuilder("\"");
+        for (Tree literal : run) {
+          sb.append(body(literal));
+        }
+        sb.append('"');
+        result.add(Replacement.create(start, end, sb.toString()));
+      }
+    }.scan(unit, null);
+    return result;
+  }
+
+  private static boolean isOctalDigit(char c) {
+    return c >= '0' && c <= '7';
+  }
+
+  /// Returns true if the literal body ends with an octal escape that a following octal digit would
+  /// extend.
+  private static boolean endsInOpenOctalEscape(String body) {
+    int i = 0;
+    while (i < body.length()) {
+      if (body.charAt(i) != '\\') {
+        i++;
+        continue;
+      }
+      if (i + 1 < body.length() && isOctalDigit(body.charAt(i + 1))) {
+        int max = body.charAt(i + 1) <= '3' ? 3 : 2;
+        int n = 1;
+        while (n < max && i + 1 + n < body.length() && isOctalDigit(body.charAt(i + 1 + n))) {
+          n++;
+        }
+        i += 1 + n;
+        if (i == body.length()) {
+          return n < max;
+        }
+      } else {
+        i += 2;
+      }
+    }
+    return false;
   }
 
   private static FormatterException somethingHasGoneTerriblyWrong(
