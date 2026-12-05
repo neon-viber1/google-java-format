@@ -578,20 +578,41 @@ public final class LayoutBuilder {
       afterForcedBreak = addSuppressingSpaces(tokEvents.get(i), afterForcedBreak, result);
       Event ev = events.get(i);
       if (afterForcedBreak && isSpaceLike(ev)) {
+        moveForcedBreakInto(result);
         continue;
       }
       result.add(ev);
       // An `Open`, hug point, comment fence, or header mark doesn't output anything, so it doesn't
       // end the run that follows a forced break.
-      if (!(ev instanceof Open
-          || ev instanceof HugPointOp
-          || ev instanceof FenceComments
-          || ev instanceof HeaderMarkOp)) {
+      if (!isInvisible(ev)) {
         afterForcedBreak = isForcedBreak(ev);
       }
     }
     var unused = addSuppressingSpaces(tokEvents.get(events.size()), afterForcedBreak, result);
     return result;
+  }
+
+  private static boolean isInvisible(Event ev) {
+    return ev instanceof Open
+        || ev instanceof HugPointOp
+        || ev instanceof FenceComments
+        || ev instanceof HeaderMarkOp;
+  }
+
+  /// Called when a redundant break or space is dropped after a forced break. If only events that
+  /// output nothing (such as the opening of the group that contains the dropped event) separate the
+  /// two, re-emits the forced break after them, so that it takes the indentation of that group.
+  /// This keeps, for example, the body of an `if` indented after a trailing line comment.
+  private static void moveForcedBreakInto(List<Event> result) {
+    int i = result.size();
+    while (i > 0 && isInvisible(result.get(i - 1))) {
+      i--;
+    }
+    if (i == result.size() || i == 0 || !isForcedBreak(result.get(i - 1))) {
+      return;
+    }
+    result.remove(i - 1);
+    result.add(forcedLineBreak());
   }
 
   /// Appends `toAdd` to `out`, dropping any space that directly follows a forced break, and returns

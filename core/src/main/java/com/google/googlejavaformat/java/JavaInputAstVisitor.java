@@ -1965,7 +1965,10 @@ class JavaInputAstVisitor extends TreePathScanner<Void, Void> {
     sync(node);
     token("return");
     if (node.getExpression() != null) {
+      // If a line comment follows `return`, the expression continues on an indented line.
+      builder.open(plusFour);
       builder.space();
+      builder.close();
       scan(node.getExpression(), null);
     }
     token(";");
