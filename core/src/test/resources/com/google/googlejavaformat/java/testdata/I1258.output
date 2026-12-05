@@ -1,0 +1,23 @@
+class I1258 {
+  String a() {
+    return
+        """
+        this is sample text
+        """;
+  }
+
+  String b() {
+    return
+        """
+        this is sample text
+        """;
+  }
+
+  String c() {
+    return "abc";
+  }
+
+  String d(int x, int y) {
+    return "x" + x + y;
+  }
+}

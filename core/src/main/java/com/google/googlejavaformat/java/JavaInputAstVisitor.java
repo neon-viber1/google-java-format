@@ -1964,12 +1964,26 @@ class JavaInputAstVisitor extends TreePathScanner<Void, Void> {
   public Void visitReturn(ReturnTree node, Void unused) {
     sync(node);
     token("return");
-    if (node.getExpression() != null) {
-      builder.space();
-      scan(node.getExpression(), null);
+    ExpressionTree expression = node.getExpression();
+    if (expression != null) {
+      if (isTextBlock(expression)) {
+        // Always break before the opening delimiter of a text block.
+        builder.open(plusFour);
+        builder.forcedBreak();
+        scan(expression, null);
+        builder.close();
+      } else {
+        builder.space();
+        scan(expression, null);
+      }
     }
     token(";");
     return null;
+  }
+
+  private boolean isTextBlock(ExpressionTree expression) {
+    return expression.getKind() == STRING_LITERAL
+        && getSourceForNode(expression, getCurrentPath()).startsWith(TEXT_BLOCK_DELIMITER);
   }
 
   // TODO(cushon): is this worth special-casing?
