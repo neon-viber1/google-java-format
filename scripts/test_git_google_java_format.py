@@ -140,6 +140,31 @@ class GitTest(unittest.TestCase):
     self.assertTrue(self.log()[0].endswith('B.java'))
     self.assertIn('sub', self.log()[0])
 
+  def test_paths_from_subdirectory(self):
+    self.write('sub/B.java', 'a\n')
+    self.git('add', 'sub/B.java')
+    self.git('commit', '-q', '-m', 'sub')
+    self.write('sub/B.java', 'X\n')
+    self.write('A.java', 'X\nb\nc\nd\n')
+    sub = os.path.join(self.repo, 'sub')
+    for path in ('.', '../sub', 'B.java'):
+      open(self.fake + '.log', 'w').close()
+      r = self.run_script('--', path, cwd=sub)
+      self.assertEqual(0, r.returncode, r.stderr)
+      self.assertEqual(1, len(self.log()), path)
+      self.assertTrue(self.log()[0].endswith(os.path.join('sub', 'B.java')))
+
+  def test_diff_prefix_config(self):
+    self.git('config', 'diff.noprefix', 'true')
+    self.write('A.java', 'a\nb\nX\nd\n')
+    self.assertEqual(0, self.run_script().returncode)
+    self.assertEqual(1, len(self.log()))
+    open(self.fake + '.log', 'w').close()
+    self.git('config', 'diff.noprefix', 'false')
+    self.git('config', 'diff.mnemonicPrefix', 'true')
+    self.assertEqual(0, self.run_script().returncode)
+    self.assertEqual(1, len(self.log()))
+
   def test_flags_and_diff(self):
     self.write('A.java', 'a\nx\nc\nd\n')
     r = self.run_script('--diff', '-a', '--skip-sorting-imports',

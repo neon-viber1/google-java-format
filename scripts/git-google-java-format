@@ -112,15 +112,13 @@ def main(argv=None):
     sys.stderr.write('error: not a valid commit: %s\n' % args.commit)
     return 1
 
-  # Resolve user paths (relative to the current directory) against the root.
-  prefix = run_git(['rev-parse', '--show-prefix']).stdout.strip()
-  git_paths = []
-  for p in paths:
-    git_paths.append(p if p.startswith('/') else ':(top)' + prefix + p)
-
+  # Run git from the user's directory so that relative pathspecs (".", "../x")
+  # are resolved by git itself. Without --relative, diff paths are root-relative.
+  # Fixed prefixes keep the output independent of diff.noprefix and
+  # diff.mnemonicPrefix.
   diff = run_git(['diff', '-U0', '--no-color', '--no-ext-diff',
-                  '--diff-filter=ACMR', args.commit, '--'] + git_paths,
-                 cwd=root)
+                  '--src-prefix=a/', '--dst-prefix=b/',
+                  '--diff-filter=ACMR', args.commit, '--'] + paths)
   if diff.returncode != 0:
     sys.stderr.write(diff.stderr)
     return diff.returncode
