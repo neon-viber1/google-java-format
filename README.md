@@ -40,6 +40,15 @@ arguments.
 To reformat changed lines in a specific patch, use
 [`google-java-format-diff.py`](https://github.com/google/google-java-format/blob/master/scripts/google-java-format-diff.py).
 
+To reformat the lines changed in a git working tree, use
+[`git-google-java-format`](https://github.com/google/google-java-format/blob/master/scripts/git-google-java-format)
+(requires Python 3 and git). With the script on your `PATH`, run
+`git google-java-format [<commit>] [-- <path>...]`. It formats the lines changed
+in the working tree relative to `<commit>` (default `HEAD`), and edits the files
+in place unless `--diff` is given. It needs a `google-java-format` binary on the
+`PATH`, or `-b`/`--binary` or `--google-java-format-jar` (which needs a JDK, as
+described above).
+
 ***Note:*** *There is almost no configurability as to the formatter's algorithm
 for formatting. This is a deliberate design decision to unify our code
 formatting on a single format. See [Configuration](#configuration) for the few
