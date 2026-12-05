@@ -76,6 +76,22 @@ public final class FormatterTest {
   }
 
   @Test
+  public void wrappedTrailingLineCommentIsIdempotent() throws Exception {
+    String input =
+        "public class Test { // This is a very long comment that is very long and needs to be line"
+            + " broken because it is long\n}\n";
+    for (Style style : Style.values()) {
+      Formatter formatter =
+          new Formatter(JavaFormatterOptions.builder().style(style).build());
+      String once = formatter.formatSource(input);
+      assertThat(formatter.formatSource(once)).isEqualTo(once);
+      for (String line : once.split("\n")) {
+        assertThat(line.length()).isAtMost(100);
+      }
+    }
+  }
+
+  @Test
   public void testFormatNonJavaFiles() throws Exception {
     StringWriter out = new StringWriter();
     StringWriter err = new StringWriter();
@@ -537,7 +553,7 @@ class T {
   public static void main(
       String[]
           args) { // one long incredibly unbroken sentence moving from topic to topic so that no-one
-                  // had a chance to interrupt;
+    // had a chance to interrupt;
   }
 }
 """);
