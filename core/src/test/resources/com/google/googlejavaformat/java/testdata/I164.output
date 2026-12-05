@@ -1,0 +1,28 @@
+class I164 {
+  boolean comparable(Object other) {
+    if (this == other) // objects are interned
+      return true;
+
+    if (((this.base == BASE_OBJECT) && other.baseIsObject()) // interned strings
+        || ((other.base == BASE_OBJECT) && baseIsObject())) // interned strings
+      return true;
+
+    return false;
+  }
+
+  Object f() {
+    return // foo
+        bar;
+  }
+
+  void g(boolean c) {
+    if (c) {
+      f();
+    } else // c
+      g(c);
+    for (int i = 0; i < 3; i++) // c
+      g(c);
+    while (c) // c
+      g(c);
+  }
+}
