@@ -1,0 +1,70 @@
+/** some javadoc.  */
+public class TextBlockReturn {
+
+  /** some javadoc. */
+  public static String textFun(String[] args) {
+    final String simpleScript = """
+        s
+        """;
+
+    final String simpleScript1 = 
+        """
+        this is simple test;
+        """;
+
+    return """
+        this is sample text 
+        """;
+  }
+
+  String formatted(int k) {
+    return """
+        a
+        """.formatted(k);
+  }
+
+  String chain(int k) {
+    return """
+        a
+        """.strip().formatted(k);
+  }
+
+  String concat(String suffix) {
+    return """
+        a
+        """ + suffix;
+  }
+
+  String alreadyBroken() {
+    return
+        """
+        z
+        """;
+  }
+
+  String single() {
+    return """
+        one line""";
+  }
+
+  String plain(boolean flag) {
+    if (flag) {
+      return "abc";
+    }
+    return flag ? "x" : "y";
+  }
+
+  void empty() {
+    return;
+  }
+
+  String yielded(int k) {
+    return switch (k) {
+      default -> {
+        yield """
+            y
+            """;
+      }
+    };
+  }
+}

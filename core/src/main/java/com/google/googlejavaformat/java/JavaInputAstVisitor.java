@@ -1965,11 +1965,30 @@ class JavaInputAstVisitor extends TreePathScanner<Void, Void> {
     sync(node);
     token("return");
     if (node.getExpression() != null) {
-      builder.space();
-      scan(node.getExpression(), null);
+      visitExpressionAfterKeyword(node.getExpression());
     }
     token(";");
     return null;
+  }
+
+  /**
+   * Formats the expression of a {@code return} or {@code yield}. If the expression starts with a
+   * text block, break before it so that the opening delimiter is on a new line.
+   */
+  private void visitExpressionAfterKeyword(ExpressionTree expression) {
+    if (startsWithTextBlock(expression)) {
+      builder.open(plusFour);
+      builder.breakOp(" ");
+      scan(expression, null);
+      builder.close();
+    } else {
+      builder.space();
+      scan(expression, null);
+    }
+  }
+
+  private boolean startsWithTextBlock(ExpressionTree expression) {
+    return getSourceForNode(expression, getCurrentPath()).startsWith(TEXT_BLOCK_DELIMITER);
   }
 
   // TODO(cushon): is this worth special-casing?
@@ -4241,8 +4260,7 @@ class JavaInputAstVisitor extends TreePathScanner<Void, Void> {
   public Void visitYield(YieldTree node, Void aVoid) {
     sync(node);
     token("yield");
-    builder.space();
-    scan(node.getValue(), null);
+    visitExpressionAfterKeyword(node.getValue());
     token(";");
     return null;
   }
