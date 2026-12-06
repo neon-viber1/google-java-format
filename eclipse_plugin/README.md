@@ -45,10 +45,14 @@ To install it in Eclipse, choose "Help" > "Install New Software..." > "Add..." >
 "Archive...", select the zip, and select the `google-java-format` category.
 The `--add-exports` options from the main README are still required.
 
-`mvn tycho-versions:update-eclipse-metadata` (run in each of `eclipse_plugin`,
-`eclipse_feature` and `eclipse_repository`) keeps `META-INF/MANIFEST.MF` and
-`feature.xml` in sync with the pom version
-(`category.xml` refers to the feature without a version).
+When the version changes, keep `eclipse_plugin`, `eclipse_feature` and
+`eclipse_repository` on the same version: set it in each `pom.xml`, run
+`mvn tycho-versions:update-eclipse-metadata` in each module (this updates
+`META-INF/MANIFEST.MF` and the feature's own version in `feature.xml`), and set
+the `<plugin>` entry's `version` in `eclipse_feature/feature.xml` to the same
+value. `category.xml` refers to the feature without a version. The feature
+requires exactly the plugin version it names, so building with a plugin version
+that differs from the feature's fails instead of producing a stale update site.
 
 #### Building against a local (snapshot) release of the core
 
