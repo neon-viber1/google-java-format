@@ -91,6 +91,14 @@ Drop it into the Eclipse
 [drop-ins folder](http://help.eclipse.org/neon/index.jsp?topic=%2Forg.eclipse.platform.doc.isv%2Freference%2Fmisc%2Fp2_dropins_format.html)
 to activate the plugin.
 
+Alternatively, the build also produces a p2 repository (an update site) as the
+archive `google-java-format-eclipse-plugin-repository-${GJF_VERSION?}.zip`, in
+`eclipse_repository/target/`. To install from it, choose "Help" > "Install New
+Software..." > "Add..." > "Archive...", select the zip file, and then select
+the `google-java-format` category. The archive is currently built locally (see
+[`eclipse_plugin/README.md`](eclipse_plugin/README.md)); no hosted update site
+URL is provided yet.
+
 The plugin adds two formatter implementations:
 
 *   `google-java-format`: using 2 spaces indent
@@ -117,7 +125,8 @@ end (but anywhere after `-vmargs` will do):
 --add-exports=jdk.compiler/com.sun.tools.javac.util=ALL-UNNAMED
 ```
 
-Once you've done that, restart the IDE.
+Once you've done that, restart the IDE. These options are required regardless of
+how the plugin was installed.
 
 ### Third-party integrations
 

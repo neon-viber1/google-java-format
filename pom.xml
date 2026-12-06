@@ -397,6 +397,8 @@
       </activation>
       <modules>
         <module>eclipse_plugin</module>
+        <module>eclipse_feature</module>
+        <module>eclipse_repository</module>
       </modules>
     </profile>
   </profiles>
