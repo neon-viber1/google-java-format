@@ -37,6 +37,7 @@ import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.IntFunction;
 import java.util.function.ToIntFunction;
 
@@ -51,6 +52,7 @@ import java.util.function.ToIntFunction;
 public final class JavaOutput extends Output {
   private final String lineSeparator;
   private final Input javaInput; // Used to follow along while emitting the output.
+  private Set<Integer> verbatimComments = Set.of();
   private final CommentsHelper commentsHelper; // Used to re-flow comments.
   private final IntFunction<String> indentFunction;
   private final ToIntFunction<CharSequence> visualLength;
@@ -130,6 +132,7 @@ public final class JavaOutput extends Output {
   // TODO(user): Add invariant.
   @Override
   public void append(String text, Range<Integer> range) {
+    boolean verbatim = !range.isEmpty() && verbatimComments.contains(range.lowerEndpoint());
     if (!range.isEmpty()) {
       boolean sawNewlines = false;
       // Skip over input line we've passed.
@@ -179,18 +182,22 @@ public final class JavaOutput extends Output {
             }
           // falls through
           case '\n':
+            if (spacesPending.length() > 0 && verbatim) {
+              // Whitespace at the end of a line of a comment that was emitted as written, such
+              // as in a license header, is part of the comment.
+              if (newlinesPending > 0) {
+                startPendingLines();
+                rangesSet = false;
+              }
+              lineBuilder.append(spacesPending);
+            }
             spacesPending = new StringBuilder();
             ++newlinesPending;
             break;
           default:
-            while (newlinesPending > 0) {
-              // drop leading blank lines
-              if (!mutableLines.isEmpty() || lineBuilder.length() > 0) {
-                mutableLines.add(lineBuilder.toString());
-              }
-              lineBuilder = new StringBuilder();
+            if (newlinesPending > 0) {
+              startPendingLines();
               rangesSet = false;
-              --newlinesPending;
             }
             if (spacesPending.length() > 0) {
               lineBuilder.append(spacesPending);
@@ -209,8 +216,31 @@ public final class JavaOutput extends Output {
         }
       }
     }
+    if (verbatim && text.startsWith("//") && spacesPending.length() > 0) {
+      // Whitespace at the end of a line comment that was emitted as written is part of it.
+      lineBuilder.append(spacesPending);
+      spacesPending = new StringBuilder();
+    }
     if (!range.isEmpty()) {
       lastK = range.upperEndpoint();
+    }
+  }
+
+  /// Sets the indices of the comments that are emitted as written, so trailing whitespace in them
+  /// is kept.
+  void setVerbatimComments(Set<Integer> verbatimComments) {
+    this.verbatimComments = verbatimComments;
+  }
+
+  // Ends the lines that precede the text about to be appended.
+  private void startPendingLines() {
+    while (newlinesPending > 0) {
+      // drop leading blank lines
+      if (!mutableLines.isEmpty() || lineBuilder.length() > 0) {
+        mutableLines.add(lineBuilder.toString());
+      }
+      lineBuilder = new StringBuilder();
+      --newlinesPending;
     }
   }
 

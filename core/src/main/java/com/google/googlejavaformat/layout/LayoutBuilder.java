@@ -45,6 +45,7 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 /// A builder that interfaces with AST visitors and directly produces a declarative [Doc] layout
 /// tree.
@@ -66,9 +67,18 @@ public final class LayoutBuilder {
   private int depth = 0;
   private int lastPartialFormatBoundary = -1;
 
+  // Positions of file header comments, such as license headers, which are kept as written.
+  private Set<Integer> headerCommentPositions = Set.of();
+
   public LayoutBuilder(Input input, Output output) {
     this.input = input;
     this.output = output;
+  }
+
+  /// Sets the positions of the comments that make up the file header. A blank line after a header
+  /// comment is kept even if it is a Javadoc comment.
+  public void setHeaderCommentPositions(Set<Integer> headerCommentPositions) {
+    this.headerCommentPositions = headerCommentPositions;
   }
 
   public Input getInput() {
@@ -508,7 +518,9 @@ public final class LayoutBuilder {
         }
         allowBlankAfterLastComment =
             tokBefore.isSlashSlashComment()
-                || (tokBefore.isSlashStarComment() && !tokBefore.isJavadocComment());
+                || (tokBefore.isSlashStarComment()
+                    && (!tokBefore.isJavadocComment()
+                        || headerCommentPositions.contains(tokBefore.getPosition())));
       }
     }
     if (allowBlankAfterLastComment && newlines > 1) {

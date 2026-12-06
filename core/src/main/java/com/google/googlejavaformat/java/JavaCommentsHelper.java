@@ -32,14 +32,26 @@ final class JavaCommentsHelper implements CommentsHelper {
   private final String lineSeparator;
   private final JavaFormatterOptions options;
   private final ImmutableSet<Integer> markdownJavadocPositions;
+  private final ImmutableSet<Integer> headerCommentPositions;
 
   JavaCommentsHelper(
       String lineSeparator,
       JavaFormatterOptions options,
       ImmutableSet<Integer> markdownJavadocPositions) {
+    this(lineSeparator, options, markdownJavadocPositions, ImmutableSet.of());
+  }
+
+  /// @param headerCommentPositions positions of file header comments (for example license headers),
+  ///   which are emitted exactly as written
+  JavaCommentsHelper(
+      String lineSeparator,
+      JavaFormatterOptions options,
+      ImmutableSet<Integer> markdownJavadocPositions,
+      ImmutableSet<Integer> headerCommentPositions) {
     this.lineSeparator = lineSeparator;
     this.options = options;
     this.markdownJavadocPositions = markdownJavadocPositions;
+    this.headerCommentPositions = headerCommentPositions;
   }
 
   @Override
@@ -50,6 +62,9 @@ final class JavaCommentsHelper implements CommentsHelper {
     String text = tok.getOriginalText();
     if (isShebang(tok)) {
       return CharMatcher.whitespace().trimTrailingFrom(text);
+    }
+    if (headerCommentPositions.contains(tok.getPosition())) {
+      return tok.getOriginalText().replaceAll("\\R", Matcher.quoteReplacement(lineSeparator));
     }
     if (tok.isJavadocComment() && options.formatJavadoc()) {
       if (text.startsWith("///")) {
@@ -73,11 +88,10 @@ final class JavaCommentsHelper implements CommentsHelper {
       return indentLineComments(tok, lines, column0);
     }
     return CommentsHelper.reformatParameterComment(tok)
-        .orElseGet(
-            () ->
-                javadocShaped(lines)
-                    ? indentJavadoc(lines, column0)
-                    : preserveIndentation(lines, column0));
+        .orElseGet(() ->
+            javadocShaped(lines)
+                ? indentJavadoc(lines, column0)
+                : preserveIndentation(lines, column0));
   }
 
   // For non-javadoc-shaped block comments, shift the entire block to the correct

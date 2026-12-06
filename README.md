@@ -229,6 +229,12 @@ and each of them can be turned off:
     exceed the column limit.
 *   `--skip-javadoc-formatting` leaves Javadoc comments unformatted.
 
+Comments before the first package, import, module or type declaration (for
+example license headers) are always left exactly as written. A Javadoc comment
+that documents that first declaration (in `package-info.java`,
+`module-info.java`, or a type in the default package without imports) is still
+formatted, unless `--skip-javadoc-formatting` is used.
+
 Run `google-java-format --help` for the full command-line reference. When using
 the formatter as a library, `JavaFormatterOptions.builder()` and
 `JavaFormatterOptions.Style.builder()` provide the corresponding options.
