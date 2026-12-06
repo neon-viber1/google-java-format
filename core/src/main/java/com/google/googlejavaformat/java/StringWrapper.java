@@ -347,6 +347,8 @@ public final class StringWrapper {
       ImmutableList<String> components,
       boolean first0,
       JavaFormatterOptions options) {
+    // The continuation indent is 4 columns in Google style and 8 in AOSP style.
+    int continuationIndent = 4 * options.indentationMultiplier();
     // We have space between the start column and the limit to output the first line.
     // Reserve two spaces for the start and end quotes.
     int width = columnLimit - startColumn - 2;
@@ -376,7 +378,7 @@ public final class StringWrapper {
       // add the split line to the output, and process whatever's left
       lines.add(String.join("", line));
       if (first) {
-        width -= 6; // subsequent lines have a four-space continuation indent and a `+ `
+        width -= continuationIndent + 2; // subsequent lines have a continuation indent and a `+ `
         first = false;
       }
     }
@@ -384,7 +386,7 @@ public final class StringWrapper {
     return lines.stream()
         .collect(
             joining(
-                "\"" + separator + options.indentString(startColumn + (first0 ? 4 : -2)) + "+ \"",
+                "\"" + separator + options.indentString(startColumn + (first0 ? continuationIndent : -2)) + "+ \"",
                 "\"",
                 "\""));
   }
