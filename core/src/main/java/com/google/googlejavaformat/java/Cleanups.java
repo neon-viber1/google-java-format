@@ -64,6 +64,7 @@ final class Cleanups {
     }
     if (cleanup) {
       passes.add(CleanupPass.AST_CLEANUPS);
+      passes.add(CleanupPass.LITERAL_ESCAPES);
     }
     if (reorderModifiers) {
       passes.add(CleanupPass.REORDER_MODIFIERS);

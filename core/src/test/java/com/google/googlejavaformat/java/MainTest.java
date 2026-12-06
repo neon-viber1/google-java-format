@@ -773,6 +773,23 @@ class T {
   }
 
   @Test
+  public void literalEscapingCleanup() throws Exception {
+    String input = "class Test {\n  String s = \"a\tb\";\n}\n";
+    String escaped = "class Test {\n  String s = \"a\\tb\";\n}\n";
+    Path path = testFolder.newFile("Escape.java").toPath();
+    Files.writeString(path, input, UTF_8);
+    Main main =
+        new Main(
+            new PrintWriter(new StringWriter(), true),
+            new PrintWriter(new StringWriter(), true),
+            System.in);
+    assertThat(main.format("--cleanup=false", "--replace", path.toString())).isEqualTo(0);
+    assertThat(Files.readString(path, UTF_8)).isEqualTo(input);
+    assertThat(main.format("--replace", path.toString())).isEqualTo(0);
+    assertThat(Files.readString(path, UTF_8)).isEqualTo(escaped);
+  }
+
+  @Test
   public void syntaxError() throws Exception {
     Path path = testFolder.newFile("Test.java").toPath();
     String input =

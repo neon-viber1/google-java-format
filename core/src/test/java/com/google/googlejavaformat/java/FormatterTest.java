@@ -796,7 +796,10 @@ class T {
               \""";
         }
         """;
-    assertThat(new Formatter().formatSource(input)).isEqualTo(input);
+    // Escapes of characters that have a special escape sequence are rewritten to it, so
+    // two backslash Unicode escapes become `\\`; other Unicode escapes are preserved.
+    String expected = input.replace("\\u005c\\u005c", "\\\\");
+    assertThat(new Formatter().formatSource(input)).isEqualTo(expected);
   }
 
   @Test
