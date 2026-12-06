@@ -27,6 +27,7 @@ import com.google.googlejavaformat.Newlines;
 import com.google.googlejavaformat.Output.BreakTag;
 import java.util.List;
 import java.util.Optional;
+import java.util.regex.Pattern;
 
 /// An immutable document describing the layout choices available for a piece of source.
 ///
@@ -162,6 +163,8 @@ public sealed interface Doc
       requireNonNull(range, "range");
     }
 
+    private static final Pattern TABS = Pattern.compile("\\t+");
+
     public Tok(Input.Tok tok) {
       this(tok, Range.singleton(tok.getIndex()).canonical(DiscreteDomain.integers()));
     }
@@ -184,8 +187,17 @@ public sealed interface Doc
 
     @Override
     public String flat() {
-      if (tok.isSlashSlashComment() && !tok.getOriginalText().startsWith("// ")) {
-        return "// " + tok.getOriginalText().substring("//".length());
+      if (tok.isSlashSlashComment()) {
+        String text = tok.getOriginalText();
+        // Markdown `///` comments are left alone, since tabs may be significant in code blocks.
+        boolean markdownLike = text.startsWith("///") && !text.startsWith("////");
+        if (!markdownLike) {
+          text = TABS.matcher(text).replaceAll(" ");
+        }
+        if (!text.startsWith("// ")) {
+          text = "// " + text.substring("//".length());
+        }
+        return text;
       }
       return CommentsHelper.reformatParameterComment(tok).orElse(tok.getOriginalText());
     }
