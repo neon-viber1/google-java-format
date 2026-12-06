@@ -1,0 +1,176 @@
+#!/usr/bin/env python3
+#
+# ===- git-google-java-format - git-aware google-java-format ----------------===#
+#
+# ===------------------------------------------------------------------------===#
+
+"""
+git-google-java-format
+======================
+
+Reformats the lines of tracked files that changed relative to a commit
+(default: HEAD), counting both staged and unstaged changes. Put this file on
+PATH as `git-google-java-format` to run it as `git google-java-format`.
+
+  git google-java-format                         # show the formatting diff
+  git google-java-format -i                      # apply the formatting
+  git google-java-format -i HEAD~3               # lines changed since HEAD~3
+  git google-java-format -i -- src/Foo.java      # restrict to some paths
+
+Untracked files are ignored, and file names containing whitespace are not
+supported (a limitation of google-java-format-diff.py, which does the work).
+"""
+
+import argparse
+import os
+import subprocess
+import sys
+
+PROG = 'git-google-java-format'
+
+
+def die(message, code=1):
+  sys.stderr.write('%s: %s\n' % (PROG, message.strip()))
+  sys.exit(code)
+
+
+def git(args, cwd=None):
+  return subprocess.run(['git'] + args, cwd=cwd, stdout=subprocess.PIPE,
+                        stderr=subprocess.PIPE)
+
+
+def get_toplevel():
+  p = git(['rev-parse', '--show-toplevel'])
+  if p.returncode != 0:
+    die(p.stderr.decode('utf-8', 'replace'))
+  return p.stdout.decode('utf-8').rstrip('\n')
+
+
+def resolve_commit(commit, toplevel):
+  p = git(['rev-parse', '--verify', '--quiet', commit + '^{commit}'],
+          cwd=toplevel)
+  if p.returncode != 0:
+    die("'%s' is not a valid commit" % commit)
+  return p.stdout.decode('utf-8').strip()
+
+
+def compute_diff(commit, paths, toplevel, orig_cwd):
+  rel_paths = []
+  for path in paths:
+    absolute = os.path.realpath(os.path.join(orig_cwd, path))
+    rel_paths.append(os.path.relpath(absolute, os.path.realpath(toplevel)))
+  cmd = ['-c', 'core.quotePath=false', 'diff', '-U0', '--no-color',
+         '--no-ext-diff', '--no-textconv', '--src-prefix=a/',
+         '--dst-prefix=b/', '--diff-filter=ACMR', '-M', commit, '--']
+  p = git(cmd + rel_paths, cwd=toplevel)
+  if p.returncode != 0:
+    sys.stderr.write(p.stderr.decode('utf-8', 'replace'))
+    sys.exit(p.returncode)
+  return p.stdout
+
+
+def absolutize(value):
+  if value and os.sep in value:
+    return os.path.abspath(value)
+  return value
+
+
+def run_diff_script(diff, args, toplevel):
+  if b'\n+++ ' not in b'\n' + diff:
+    return 0
+  cmd = [sys.executable, os.path.abspath(args.diff_script), '-p1']
+  if args.i:
+    cmd.append('-i')
+  if args.verbose:
+    cmd.append('-v')
+  if args.aosp:
+    cmd.append('--aosp')
+  for flag in ('skip_sorting_imports', 'skip_removing_unused_imports',
+               'skip_javadoc_formatting', 'skip_reflowing_long_strings'):
+    if getattr(args, flag):
+      cmd.append('--' + flag.replace('_', '-'))
+  if args.binary:
+    cmd += ['-b', absolutize(args.binary)]
+  if args.google_java_format_jar:
+    cmd += ['--google-java-format-jar',
+            os.path.abspath(args.google_java_format_jar)]
+  if args.regex is not None:
+    cmd += ['-regex', args.regex]
+  if args.iregex is not None:
+    cmd += ['-iregex', args.iregex]
+  sys.stdout.flush()
+  return subprocess.run(cmd, cwd=toplevel, input=diff).returncode
+
+
+def main():
+  default_script = os.path.join(
+      os.path.dirname(os.path.realpath(__file__)), 'google-java-format-diff.py')
+  parser = argparse.ArgumentParser(
+      prog=PROG,
+      usage='git google-java-format [options] [<commit>] [-- <path>...]',
+      description='Reformat the lines changed relative to a commit (default '
+      'HEAD), staged and unstaged. Without -i just output the diff that would '
+      'be introduced.')
+  parser.add_argument('-i', action='store_true', default=False,
+                      help='apply edits to files instead of displaying a diff')
+  parser.add_argument('-v', '--verbose', action='store_true',
+                      help='be more verbose, ineffective without -i')
+  parser.add_argument('-a', '--aosp', action='store_true',
+                      help='use AOSP style instead of Google Style')
+  parser.add_argument('--skip-sorting-imports', action='store_true',
+                      help='do not fix the import order')
+  parser.add_argument('--skip-removing-unused-imports', action='store_true',
+                      help='do not remove unused imports')
+  parser.add_argument('--skip-javadoc-formatting', action='store_true',
+                      help='do not reformat javadoc')
+  parser.add_argument('--skip-reflowing-long-strings', action='store_true',
+                      help='do not reflow long string literals')
+  parser.add_argument('-b', '--binary',
+                      help='path to google-java-format binary')
+  parser.add_argument('--google-java-format-jar', metavar='PATH',
+                      default=None, help='use a custom google-java-format jar')
+  parser.add_argument('-regex', metavar='PATTERN', default=None,
+                      help='pattern selecting file paths to reformat '
+                      '(case sensitive, overrides -iregex)')
+  parser.add_argument('-iregex', metavar='PATTERN', default=r'.*\.java',
+                      help='pattern selecting file paths to reformat '
+                      '(case insensitive, overridden by -regex)')
+  parser.add_argument('--diff-script', metavar='PATH', default=default_script,
+                      help='path to google-java-format-diff.py')
+  parser.add_argument('args', nargs='*', metavar='<commit> -- <path>',
+                      help='optional commit, then paths after --')
+  argv = sys.argv[1:]
+  explicit_paths = None
+  if '--' in argv:
+    idx = argv.index('--')
+    explicit_paths = argv[idx + 1:]
+    argv = argv[:idx]
+  args = parser.parse_args(argv)
+
+  orig_cwd = os.getcwd()
+  toplevel = get_toplevel()
+
+  rest = args.args
+  commit = 'HEAD'
+  paths = rest
+  if explicit_paths is not None:
+    paths = explicit_paths
+    if rest:
+      commit = rest[0]
+  elif rest:
+    # Without '--', the first argument is the commit unless it is not a
+    # commit but an existing path.
+    first = rest[0]
+    is_commit = git(['rev-parse', '--verify', '--quiet', first + '^{commit}'],
+                    cwd=toplevel).returncode == 0
+    if is_commit or not os.path.exists(os.path.join(orig_cwd, first)):
+      commit = first
+      paths = rest[1:]
+  resolve_commit(commit, toplevel)
+
+  diff = compute_diff(commit, paths, toplevel, orig_cwd)
+  sys.exit(run_diff_script(diff, args, toplevel))
+
+
+if __name__ == '__main__':
+  main()
