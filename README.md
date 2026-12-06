@@ -40,6 +40,26 @@ arguments.
 To reformat changed lines in a specific patch, use
 [`google-java-format-diff.py`](https://github.com/google/google-java-format/blob/master/scripts/google-java-format-diff.py).
 
+To reformat the lines changed in a git repository without writing a wrapper
+around `git diff`, use
+[`git-google-java-format`](https://github.com/google/google-java-format/blob/master/scripts/git-google-java-format).
+It must stay in the same directory as `google-java-format-diff.py`; if that
+directory is on your `PATH`, it can be run as `git google-java-format`.
+
+```
+git google-java-format                  # lines changed since HEAD, edited in place
+git google-java-format HEAD~3           # lines changed since another commit
+git google-java-format -- src/Foo.java  # only the given paths
+git google-java-format --diff           # show the edits instead of applying them
+```
+
+Staged and unstaged changes to tracked files are both considered. It uses
+`google-java-format` from `PATH` (or `/usr/bin/google-java-format`) unless
+`--binary` or `--google-java-format-jar` is given, and forwards the style and
+`--skip-*` options. Untracked files (use `git add -N` to include them), deleted
+files and paths containing whitespace are not handled. Running it requires a
+formatter binary or jar that can be run by a JDK 21 or newer `java`.
+
 ***Note:*** *There is almost no configurability as to the formatter's algorithm
 for formatting. This is a deliberate design decision to unify our code
 formatting on a single format. See [Configuration](#configuration) for the few
