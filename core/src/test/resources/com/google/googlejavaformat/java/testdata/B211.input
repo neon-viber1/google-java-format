@@ -1,0 +1,48 @@
+public class B211 { // This is a very long comment that is very long and needs to be line broken because it is long
+  int field = 1; // This is a very long comment that is very long and needs to be line broken because it is long
+  int other = 2; // This is a very long comment that is very long and needs to be line broken because it is long
+
+  // A standalone comment that is very long and needs to be line broken because it is long, and then some more words
+  int third = 3;
+
+  String f() {
+    return MoreObjects.toStringHelper(this)
+        .add("blort", blort)
+        .add("more-blort", moreBlort) // with a long-winded line-comment which makes the line than a hundred or so characters
+        .add("morx", fleem)
+        .toString();
+  }
+
+  void g() { // This is a very long comment that is very long and needs to be line broken because it is long
+    foo(); // This is a very long comment that is very long and needs to be line broken because it is long
+    bar(first, // This is a very long comment that is very long and needs to be line broken because it is long
+        second);
+    baz(); // This is a very long comment that is very long and needs to be line broken because it is long
+    // An own-line comment after a trailing comment.
+    qux(); // This is a very long comment that is very long and needs to be line broken because it is long
+
+    quux(); // This is a very long comment that is very long and needs to be line broken because it is long
+  }
+
+  void h(int x) {
+    switch (x) {
+      case 1: // This is a very long comment that is very long and needs to be line broken because it is long
+        break;
+      default:
+        break;
+    }
+    int[] a = {
+      1, // This is a very long comment that is very long and needs to be line broken because it is long
+      2
+    };
+    run(); //missing-space comment that is very long and needs to be line broken because it is long, really
+    run(); // a_trailing_comment_with_an_unsplittable_word_that_is_too_long_to_fit_on_one_line_https://example.com/a/very/long/path/that/goes/on
+    run(); // MOE: this comment is never wrapped, even though it is very long and exceeds the column limit by far
+    run(); /* a block comment is not wrapped, even though it is very long and exceeds the column limit */
+  }
+
+  enum E {
+    A, // This is a very long comment that is very long and needs to be line broken because it is long
+    B // This is a very long comment that is very long and needs to be line broken because it is long
+  }
+} // This is a very long comment that is very long and needs to be line broken because it is long, and then some more words follow

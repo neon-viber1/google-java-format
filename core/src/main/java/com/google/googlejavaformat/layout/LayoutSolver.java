@@ -15,18 +15,22 @@
 package com.google.googlejavaformat.layout;
 
 import static com.google.common.base.Preconditions.checkArgument;
+import static com.google.common.collect.ImmutableList.toImmutableList;
 import static java.lang.Math.max;
 
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.Range;
 import com.google.googlejavaformat.CommentsHelper;
 import com.google.googlejavaformat.Indent;
+import com.google.googlejavaformat.LineComments;
 import com.google.googlejavaformat.Newlines;
 import com.google.googlejavaformat.Output;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 
 /// Lays out a [Doc].
 ///
@@ -154,12 +158,42 @@ public final class LayoutSolver {
     State group(Doc.Group group, State state) {
       int width = group.width();
       if (state.column() + width <= maxWidth) {
-        actions.add(new Append(group.flat(), group.range()));
-        return state.withColumn(state.column() + width);
+        return flat(group, state);
       }
       State broken =
           broken(group, new State(state.indent() + group.plusIndent().eval(), state.column()));
       return state.withColumn(broken.column());
+    }
+
+    /// Lays out `doc` flat. Trailing line comments are wrapped even if the code before them fits,
+    /// see [Doc.Tok].
+    private State flat(Doc doc, State state) {
+      if (doc instanceof Doc.Tok t && t.trailing()) {
+        return leaf(t, state);
+      }
+      boolean hasTrailingComment =
+          switch (doc) {
+            case Doc.Group g -> g.hasTrailingComment();
+            case Doc.Choice c -> c.fallback().hasTrailingComment();
+            default -> false;
+          };
+      if (!hasTrailingComment) {
+        actions.add(new Append(doc.flat(), doc.range()));
+        return state.withColumn(state.column() + doc.width());
+      }
+      return switch (doc) {
+        case Doc.Group g -> {
+          for (Doc child : g.docs()) {
+            state = flat(child, state);
+            if (firstLineEnded) {
+              yield state;
+            }
+          }
+          yield state;
+        }
+        case Doc.Choice c -> flat(c.fallback(), state);
+        default -> throw new AssertionError(doc);
+      };
     }
 
     private State broken(Doc.Group group, State state) {
@@ -290,6 +324,13 @@ public final class LayoutSolver {
               commentsHelper != null
                   ? commentsHelper.rewrite(c.tok(), maxWidth, state.column())
                   : c.flat();
+          if (c.trailing() && commentsHelper != null) {
+            // Only the first line of a wrapped trailing comment stays after the code; the others
+            // are written before the next token, see Doc.LineCommentContinuation.
+            List<String> lines = splitLines(text);
+            text = lines.get(0);
+            continuations.put(c, lines.subList(1, lines.size()));
+          }
           int newline = Newlines.firstBreak(text);
           if (newline >= 0) {
             endLine(state.column() + newline);
@@ -298,8 +339,47 @@ public final class LayoutSolver {
           int lastLineLength = text.length() - Newlines.lastLineStart(text);
           yield state.withColumn(state.column() + lastLineLength);
         }
+        case Doc.LineCommentContinuation c -> continuation(c, state);
         case Doc.Break b -> throw new AssertionError(b);
       };
+    }
+
+    /// The lines of wrapped trailing comments that haven't been written yet.
+    private final Map<Doc.Tok, List<String>> continuations = new IdentityHashMap<>();
+
+    private static List<String> splitLines(String text) {
+      List<String> lines = new ArrayList<>();
+      Newlines.lineIterator(text).forEachRemaining(lines::add);
+      return lines.stream().map(String::strip).collect(toImmutableList());
+    }
+
+    /// Writes the lines of a trailing comment that didn't fit on the line of the code it follows,
+    /// as if they were comments before the next token, and returns to the indent that the next
+    /// token would have had otherwise.
+    private State continuation(Doc.LineCommentContinuation continuation, State state) {
+      List<String> lines = continuations.remove(continuation.source());
+      if (lines == null || lines.isEmpty()) {
+        return state;
+      }
+      // We're at the start of a line, the one that the next token starts on.
+      endLine(state.column());
+      if (firstLineEnded) {
+        return state;
+      }
+      int indent = max(state.indent() + continuation.plusIndent().eval(), 0);
+      // The lines were wrapped for the column of the comment, which is further right.
+      StringBuilder text = new StringBuilder(lines.get(0));
+      for (String line : lines.subList(1, lines.size())) {
+        text.append(' ').append(line.substring("//".length()).strip());
+      }
+      for (String line : LineComments.wrap(text.toString(), maxWidth - indent)) {
+        actions.add(new Newline());
+        actions.add(new IndentTo(indent));
+        actions.add(new Append(line, continuation.range()));
+      }
+      actions.add(new Newline());
+      actions.add(new IndentTo(state.column()));
+      return state;
     }
 
     /// Lays out a choice. If it doesn't fit flat, the fallback is used if breaking at its direct
@@ -315,8 +395,7 @@ public final class LayoutSolver {
     private State choice(Doc.Choice choice, State state) {
       int width = choice.width();
       if (state.column() + width <= maxWidth) {
-        actions.add(new Append(choice.flat(), choice.range()));
-        return state.withColumn(state.column() + width);
+        return flat(choice, state);
       }
       if (choice.fallbackIfFlatOnNextLine() && fallbackFitsOnNextLine(choice.fallback(), state)) {
         return group(choice.fallback(), state);

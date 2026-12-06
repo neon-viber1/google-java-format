@@ -18,13 +18,12 @@ import com.google.common.base.CharMatcher;
 import com.google.common.collect.ImmutableSet;
 import com.google.googlejavaformat.CommentsHelper;
 import com.google.googlejavaformat.Input.Tok;
+import com.google.googlejavaformat.LineComments;
 import com.google.googlejavaformat.Newlines;
 import com.google.googlejavaformat.java.javadoc.JavadocFormatter;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /// `JavaCommentsHelper` extends [CommentsHelper] to rewrite Java comments.
 final class JavaCommentsHelper implements CommentsHelper {
@@ -125,14 +124,6 @@ final class JavaCommentsHelper implements CommentsHelper {
     return builder.toString();
   }
 
-  private static final Pattern LINE_COMMENT_MISSING_SPACE_PREFIX =
-      Pattern.compile("^(//+)[^\\s/]", Pattern.UNICODE_CHARACTER_CLASS);
-
-  // Preserve special `//noinspection` and `//$NON-NLS-x$` comments used by IDEs, which cannot
-  // contain leading spaces.
-  private static final Pattern LINE_COMMENT_NO_SPACE_PREFIX =
-      Pattern.compile("^//+(noinspection|\\$NON-NLS-\\d+\\$)");
-
   // Preserve leading `///usr/bin/env ...` shebang comments (such as JBang scripts) on line 1.
   private static boolean isShebang(Tok tok) {
     if (tok.getPosition() != 0) {
@@ -152,29 +143,13 @@ final class JavaCommentsHelper implements CommentsHelper {
     List<String> result = new ArrayList<>();
     for (String line : lines) {
       // Add missing leading spaces to line comments: `//foo` -> `// foo`.
-      Matcher matcher = LINE_COMMENT_MISSING_SPACE_PREFIX.matcher(line);
-      if (matcher.find() && !LINE_COMMENT_NO_SPACE_PREFIX.matcher(line).find()) {
-        int length = matcher.group(1).length();
-        line = "/".repeat(length) + " " + line.substring(length);
-      }
-      if (line.startsWith("// MOE:")) {
+      line = LineComments.normalize(line);
+      if (LineComments.isNeverWrapped(line)) {
         // don't wrap comments for https://github.com/google/MOE
         result.add(line);
         continue;
       }
-      while (line.length() + column0 > options.maxLineLength()) {
-        int idx = options.maxLineLength() - column0;
-        // only break on breaking whitespace characters, and ignore the leading `// `
-        while (idx >= 2 && !CharMatcher.breakingWhitespace().matches(line.charAt(idx))) {
-          idx--;
-        }
-        if (idx <= 2) {
-          break;
-        }
-        result.add(line.substring(0, idx));
-        line = "//" + line.substring(idx);
-      }
-      result.add(line);
+      result.addAll(LineComments.wrap(line, options.maxLineLength() - column0));
     }
     return result;
   }
