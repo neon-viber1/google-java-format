@@ -738,14 +738,35 @@ class JavaInputAstVisitor extends TreePathScanner<Void, Void> {
     scan(node.getCondition(), null);
     builder.breakOp(" ");
     token("?");
-    builder.space();
-    scan(node.getTrueExpression(), null);
+    visitConditionalOperand(node.getTrueExpression());
     builder.breakOp(" ");
     token(":");
-    builder.space();
-    scan(node.getFalseExpression(), null);
+    visitConditionalOperand(node.getFalseExpression());
     builder.close();
     return null;
+  }
+
+  /**
+   * Visits the true or false operand of a conditional expression. The opening delimiter of a text
+   * block must be on its own line, so a text block operand is moved to a new line after the
+   * operator.
+   */
+  private void visitConditionalOperand(ExpressionTree operand) {
+    if (isTextBlock(operand)) {
+      builder.open(plusFour);
+      builder.forcedBreak();
+      scan(operand, null);
+      builder.close();
+    } else {
+      builder.space();
+      scan(operand, null);
+    }
+  }
+
+  private boolean isTextBlock(ExpressionTree expression) {
+    return expression.getKind() == Tree.Kind.STRING_LITERAL
+        && getSourceForNode(expression, new TreePath(getCurrentPath(), expression))
+            .startsWith(TEXT_BLOCK_DELIMITER);
   }
 
   @Override

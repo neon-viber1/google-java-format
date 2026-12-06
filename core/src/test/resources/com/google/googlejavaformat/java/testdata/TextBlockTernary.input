@@ -1,0 +1,42 @@
+class TextBlockTernary {
+    boolean flag = true;
+
+    String a = flag
+        ? """
+          yes
+          """
+        : """
+          no
+          """;
+
+    String d = flag ?
+        """
+        yes
+        """
+        :
+        """
+        no
+        """;
+
+    String trueOnly = flag ? """
+        yes
+        """ : "no";
+
+    String falseOnly = flag ? "yes" : """
+        no
+        """;
+
+    String nested = flag ? "a" : flag ? """
+        b
+        """ : "c";
+
+    void m() {
+        foo(flag ? """
+            yes
+            """ : """
+            no
+            """);
+    }
+
+    String e = flag ? "yes" : "no";
+}
