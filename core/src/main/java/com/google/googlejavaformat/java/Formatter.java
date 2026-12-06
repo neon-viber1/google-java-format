@@ -136,12 +136,12 @@ public final class Formatter {
   ///
   /// Javadoc-style comments before the package or import declarations are typically license
   /// headers, which the Javadoc formatter would mangle. The exception is a package declaration
-  /// with no type declarations (as in `package-info.java`), where the comment is real
-  /// documentation.
+  /// with no type declarations, with or without imports (as in `package-info.java`), where the
+  /// comment is real documentation.
   private static int unformattedHeaderEnd(JCCompilationUnit unit) {
     int end = Integer.MAX_VALUE;
     if (unit.getPackage() != null) {
-      if (unit.getTypeDecls().isEmpty() && unit.getImports().isEmpty()) {
+      if (unit.getTypeDecls().isEmpty()) {
         return -1;
       }
       end = unit.getPackage().getStartPosition();

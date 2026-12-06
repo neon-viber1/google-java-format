@@ -1478,4 +1478,13 @@ class T {
     String expected = "/**\n * a\n *\n * <p>b\n */\npackage foo;\n";
     assertThat(new Formatter().formatSource(input)).isEqualTo(expected);
   }
+
+  @Test
+  public void javadocOnPackageInfoWithImportsIsStillFormatted() throws Exception {
+    String input =
+        "/**\n * a\n *\n * b\n */\n@NullMarked\npackage foo;\n\nimport org.jspecify.annotations.NullMarked;\n";
+    String expected =
+        "/**\n * a\n *\n * <p>b\n */\n@NullMarked\npackage foo;\n\nimport org.jspecify.annotations.NullMarked;\n";
+    assertThat(new Formatter().formatSource(input)).isEqualTo(expected);
+  }
 }
