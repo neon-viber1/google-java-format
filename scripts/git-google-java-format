@@ -93,7 +93,7 @@ def run_diff_script(diff, args, toplevel):
     cmd += ['-b', absolutize(args.binary)]
   if args.google_java_format_jar:
     cmd += ['--google-java-format-jar',
-            absolutize(args.google_java_format_jar)]
+            os.path.abspath(args.google_java_format_jar)]
   if args.regex is not None:
     cmd += ['-regex', args.regex]
   if args.iregex is not None:

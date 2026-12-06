@@ -179,6 +179,23 @@ class GitGoogleJavaFormatTest(unittest.TestCase):
     self.assertEqual(p.returncode, 0, p.stderr)
     self.assertEqual(self.calls()[0][-1], 'sub/dir/C.java')
 
+  def test_bare_jar_name_from_subdirectory(self):
+    self.five('sub/dir/C.java')
+    self.write('sub/dir/C.java', 'line1\n\tline2\nline3\nline4\nline5\n')
+    sub = os.path.join(self.repo, 'sub', 'dir')
+    bindir = os.path.join(self.dir, 'bin')
+    os.mkdir(bindir)
+    fake_java = os.path.join(bindir, 'java')
+    with open(fake_java, 'w') as f:
+      f.write(STUB)
+    os.chmod(fake_java, 0o755)
+    p = self.run_tool('--google-java-format-jar', 'gjf.jar', cwd=sub,
+                      stub=False,
+                      env={'PATH': bindir + os.pathsep + os.environ['PATH']})
+    args = self.calls()[0]
+    self.assertEqual(args[0], '-jar')
+    self.assertEqual(args[1], os.path.join(os.path.realpath(sub), 'gjf.jar'))
+
   def test_hostile_git_config(self):
     self.five()
     self.git('config', 'diff.noprefix', 'true')
