@@ -1419,4 +1419,21 @@ class T {
         """;
     assertThat(new Formatter().formatSource(input)).isEqualTo(expected);
   }
+
+  @Test
+  public void aospTrailingCommentBeforeImplements() throws Exception {
+    String input =
+        """
+        public class Test // comment
+            implements Runnable, Cloneable {}
+        """;
+    String expected =
+        """
+        public class Test // comment
+                implements Runnable, Cloneable {}
+        """;
+    Formatter formatter =
+        new Formatter(JavaFormatterOptions.builder().style(JavaFormatterOptions.Style.AOSP).build());
+    assertThat(formatter.formatSource(input)).isEqualTo(expected);
+  }
 }
