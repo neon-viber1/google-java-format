@@ -206,7 +206,7 @@ public final class Formatter {
     // comments, which are laid out differently when the output is parsed again. Format the output
     // again while that is the case, so that formatting is idempotent. The bound is a safety net:
     // in practice a single extra pass reaches a fixed point.
-    for (int i = 0; i < MAX_COMMENT_WRAP_PASSES && hasWrappedTrailingLineComment(formatted); i++) {
+    for (int i = 0; i < MAX_COMMENT_WRAP_PASSES && hasWrappedTrailingLineComment(formatted.contents()); i++) {
       Edit again =
           Edit.apply(
               formatted.contents(),
@@ -217,8 +217,12 @@ public final class Formatter {
                   /* unit= */ null,
                   /* cachedToks= */ null,
                   /* cachedJavaInput= */ null));
+      boolean changed = !again.contents().equals(formatted.contents());
       formattedRanges = again.mapRanges(formattedRanges.asRanges());
       formatted = again;
+      if (!changed) {
+        break;
+      }
     }
     if (reflowLongStrings) {
       // Only reflow long strings in the requested ranges, mapped onto the formatted output.
@@ -231,17 +235,26 @@ public final class Formatter {
   private static final int MAX_COMMENT_WRAP_PASSES = 2;
 
   /// Returns true if the output contains a line ending in a `//` comment that is directly followed
-  /// by a line containing only a `//` comment, which is the shape produced by wrapping a trailing
-  /// line comment. This is a conservative textual check; a false positive only costs another pass.
-  private static boolean hasWrappedTrailingLineComment(Edit formatted) {
-    Iterator<String> lines = Newlines.lineIterator(formatted.contents());
+  /// by a line containing only a `//` comment, where the first word of the second comment would not
+  /// have fit on the first line. That is the shape produced by wrapping a trailing line comment.
+  /// This is a conservative textual check, used only to avoid a second formatting pass for most
+  /// inputs.
+  private boolean hasWrappedTrailingLineComment(String contents) {
+    Iterator<String> lines = Newlines.lineIterator(contents);
     String previous = null;
     while (lines.hasNext()) {
-      String line = lines.next().strip();
-      if (previous != null && line.startsWith("//")) {
+      String line = lines.next();
+      String stripped = line.strip();
+      if (previous != null && stripped.startsWith("//")) {
         int idx = previous.indexOf("//");
-        if (idx > 0) {
-          return true;
+        if (idx > 0 && Character.isWhitespace(previous.charAt(idx - 1))) {
+          String text = stripped.substring(2).strip();
+          int space = text.indexOf(' ');
+          String firstWord = space < 0 ? text : text.substring(0, space);
+          if (previous.stripTrailing().length() + 1 + firstWord.length()
+              > options.maxLineLength()) {
+            return true;
+          }
         }
       }
       previous = line;

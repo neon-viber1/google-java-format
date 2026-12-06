@@ -92,6 +92,20 @@ public final class FormatterTest {
   }
 
   @Test
+  public void trailingLineCommentFollowedByStandaloneCommentIsUnchanged() throws Exception {
+    String input =
+        """
+        class T {
+          int x; // note
+          // comment
+          String s = "http://example.com";
+          // another
+        }
+        """;
+    assertThat(new Formatter().formatSource(input)).isEqualTo(input);
+  }
+
+  @Test
   public void testFormatNonJavaFiles() throws Exception {
     StringWriter out = new StringWriter();
     StringWriter err = new StringWriter();
