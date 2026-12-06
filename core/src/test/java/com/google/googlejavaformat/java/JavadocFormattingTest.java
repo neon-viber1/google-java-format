@@ -1049,6 +1049,93 @@ public final class JavadocFormattingTest {
   }
 
   @Test
+  public void blankLineAndParagraphTagInsideInlineCode() {
+    String input =
+        """
+        /**
+         * {@code public enum MyFile {
+         *
+         * <p>// A cool new thing
+         *
+         * } }
+         */
+        class Test {}
+        """;
+    String expected =
+        """
+        /** {@code public enum MyFile { <p>// A cool new thing } } */
+        class Test {}
+        """;
+    doFormatTest(input, expected);
+  }
+
+  @Test
+  public void blankLineInsideInlineCode() {
+    String input =
+        """
+        /**
+         * {@code public enum MyFile {
+         *
+         * // A cool new thing
+         *
+         * } }
+         */
+        class Test {}
+        """;
+    String expected =
+        """
+        /** {@code public enum MyFile { // A cool new thing } } */
+        class Test {}
+        """;
+    doFormatTest(input, expected);
+  }
+
+  @Test
+  public void blankLineAndParagraphTagInsidePreCode() {
+    String input =
+        """
+        /**
+         * The javadoc summary fragment.
+         *
+         * <pre>{@code public enum MyFile {
+         *
+         * <p>// A cool new thing
+         *
+         * } }</pre>
+         */
+        class Test {}
+        """;
+    doFormatTest(input, input);
+  }
+
+  @Test
+  public void paragraphsAroundClosedInlineCode() {
+    String input =
+        """
+        /**
+         * First paragraph.
+         *
+         * {@code foo}
+         *
+         * Last paragraph.
+         */
+        class Test {}
+        """;
+    String expected =
+        """
+        /**
+         * First paragraph.
+         *
+         * <p>{@code foo}
+         *
+         * <p>Last paragraph.
+         */
+        class Test {}
+        """;
+    doFormatTest(input, expected);
+  }
+
+  @Test
   public void notASnippetUnlessOuterTag() {
     String input =
         """

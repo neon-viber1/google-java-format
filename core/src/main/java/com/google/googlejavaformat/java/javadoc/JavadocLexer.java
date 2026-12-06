@@ -244,6 +244,13 @@ final class JavadocLexer {
         ? input.tryConsumeRegex(NEWLINE_PATTERN)
         : input.tryConsume("\n")) {
       somethingSinceNewline = false;
+      if (classicJavadoc
+          && !preserveExistingFormatting
+          && contextStack.contains(NestingContext.INLINE_TAG_CONTEXT)) {
+        // A blank line inside an inline tag such as `{@code ...}` does not start a paragraph, so
+        // don't let `inferParagraphTags` insert a `<p>` there. Doing so would not be idempotent.
+        return unused -> new Whitespace(" ");
+      }
       return preserveExistingFormatting ? ForcedNewline::new : Whitespace::new;
     }
 
