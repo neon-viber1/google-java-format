@@ -1,0 +1,103 @@
+class Xyz {
+  void foo() {
+    int i = 0;
+    switch (i) {
+      case 18:
+        {
+          /* Break so we don't hit fall-through warning: */
+          break; /* ignore STRING */
+        }
+    }
+  }
+
+  void b() {
+    {
+      /* c */
+      foo();
+    }
+  }
+
+  void c() {
+    /* c */
+    return;
+  }
+
+  void d(boolean b) {
+    if (b) {
+      /* c */
+      x();
+    } else {
+      /* c */
+      y();
+    }
+    for (; ; ) {
+      /* c */
+      z();
+    }
+  }
+
+  void e(int i) {
+    switch (i) {
+      case 18 -> {
+        /* c */
+        break;
+      }
+      default -> {
+        /* c */
+        x();
+      }
+    }
+  }
+
+  void f() {
+    r =
+        () -> {
+          /* c */
+          x();
+        };
+  }
+
+  void j(int i) {
+    switch (i) {
+      case 1:
+        { // c
+          break;
+        }
+    }
+  }
+
+  void k(int i) {
+    switch (i) {
+      case 1:
+        {
+          /* c */
+          break;
+        }
+    }
+  }
+
+  static {
+    /* c */
+    x();
+  }
+
+  {
+    /* c */
+    x();
+  }
+
+  int[] a = {
+    /* c */
+    1, 2
+  };
+}
+
+class A {
+  /* c */
+  int x;
+}
+
+enum E {
+  /* c */
+  A;
+}
