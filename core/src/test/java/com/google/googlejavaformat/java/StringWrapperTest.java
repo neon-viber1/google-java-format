@@ -252,4 +252,101 @@ public class ReproBug {
             }
             """);
   }
+
+  private static final String LONG =
+      "asdfasdfasdfasdf asdfasdfasdfasdfasdffasdfasdfasdfasdfasdfasdf asdfasdfasdfasdfasdfasdfasdf asdfasdfasdfasdfasdfasdf asdfasdfasdfasdfasdfasdfasdf asdfasdfasdfasdfasdfasdfasdf asdfasdfasdfasd";
+
+  private static String format(String body, Style style) throws Exception {
+    String input = "class T {\n  " + body.replace("LIT", "\"" + LONG + "\"") + "\n}\n";
+    return new Formatter(JavaFormatterOptions.builder().style(style).build())
+        .formatSourceAndFixImports(input);
+  }
+
+  /// Asserts that every line starting with `+` is indented `extra` columns past `base`.
+  private static void assertPlusIndent(String output, int base, int extra) {
+    int count = 0;
+    for (String line : output.split("\n")) {
+      if (line.trim().startsWith("+ \"")) {
+        count++;
+        assertThat(line.indexOf('+')).isEqualTo(base + extra);
+      }
+    }
+    assertThat(count).isAtLeast(2);
+  }
+
+  @Test
+  public void reporterExample() throws Exception {
+    String input =
+        "public class Test {\n    String s = \"asdfasdfasdfasdf asdfasdfasdfasdfasdfasdffasdfasdfasdfasdfasdfasdfasdfasdfasdfasdfasdfasdfasdfasdfasdfasdfasdfasd\";\n}\n";
+    String piece =
+        "\" asdfasdfasdfasdfasdfasdffasdfasdfasdfasdfasdfasdfasdfasdfasdfasdfasdfasdfasdfasdfasdfasdfasdfasd\";\n}\n";
+    assertThat(formatAosp(input))
+        .isEqualTo(
+            "public class Test {\n    String s =\n            \"asdfasdfasdfasdf\"\n"
+                + "                    + "
+                + piece);
+    assertThat(new Formatter().formatSourceAndFixImports(input))
+        .isEqualTo(
+            "public class Test {\n  String s =\n      \"asdfasdfasdfasdf\"\n"
+                + "          + "
+                + piece);
+  }
+
+  private static String formatAosp(String input) throws Exception {
+    return new Formatter(JavaFormatterOptions.builder().style(Style.AOSP).build())
+        .formatSourceAndFixImports(input);
+  }
+
+  @Test
+  public void continuationIndentFirstOperand() throws Exception {
+    // Literal column is 12 (AOSP) and 6 (Google) after a line break following `=` / `return`.
+    String[] bodies = {
+      "String s = LIT;",
+      "void f() { String s = LIT; }",
+      "void f() { foo(LIT); }",
+      "String f() { return LIT; }",
+      "String s = LIT + x;",
+    };
+    for (String body : bodies) {
+      String aosp = format(body, Style.AOSP);
+      String google = format(body, Style.GOOGLE);
+      assertThat(aosp).contains("+ \"");
+      assertThat(google).contains("+ \"");
+      assertPlusIndent(aosp, firstLiteralColumn(aosp), 8);
+      assertPlusIndent(google, firstLiteralColumn(google), 4);
+    }
+  }
+
+  private static int firstLiteralColumn(String output) {
+    for (String line : output.split("\n")) {
+      String trimmed = line.trim();
+      if (trimmed.startsWith("\"asdf") || trimmed.contains("(\"asdf") || trimmed.contains("= \"asdf")
+          || trimmed.contains("return \"asdf")) {
+        return line.indexOf("\"asdf");
+      }
+    }
+    throw new AssertionError(output);
+  }
+
+  @Test
+  public void continuationIndentLaterOperand() throws Exception {
+    for (Style style : new Style[] {Style.AOSP, Style.GOOGLE}) {
+      String output = format("String s = x + LIT;", style);
+      String[] lines = output.split("\n");
+      int firstPlus = -1;
+      for (String line : lines) {
+        if (line.trim().startsWith("+ ")) {
+          if (firstPlus == -1) {
+            firstPlus = line.indexOf('+');
+          }
+          assertThat(line.indexOf('+')).isEqualTo(firstPlus);
+        }
+      }
+      assertThat(firstPlus).isGreaterThan(0);
+      assertThat(output).contains("+ \"");
+      assertThat(new Formatter(JavaFormatterOptions.builder().style(style).build())
+              .formatSourceAndFixImports(output))
+          .isEqualTo(output);
+    }
+  }
 }

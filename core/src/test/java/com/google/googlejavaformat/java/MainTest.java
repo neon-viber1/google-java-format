@@ -858,4 +858,27 @@ class T {
     assertThat(main.format("--max-line-length=30", "-")).isEqualTo(0);
     assertThat(out.toString()).isEqualTo(expected);
   }
+
+  @Test
+  public void aospReflowsLongStringsWithContinuationIndent() throws Exception {
+    String input =
+        "public class Test {\n    String s = \"asdfasdfasdfasdf asdfasdfasdfasdfasdfasdffasdfasdfasdfasdfasdfasdfasdfasdfasdfasdfasdfasdfasdfasdfasdfasdfasdfasd\";\n}\n";
+    String expected =
+        "public class Test {\n    String s =\n            \"asdfasdfasdfasdf\"\n"
+            + "                    + \" asdfasdfasdfasdfasdfasdffasdfasdfasdfasdfasdfasdfasdfasdfasdfasdfasdfasdfasdfasdfasdfasdfasdfasd\";\n}\n";
+    Path path = testFolder.newFile("Test.java").toPath();
+    Files.write(path, input.getBytes(UTF_8));
+    for (int i = 0; i < 2; i++) {
+      StringWriter out = new StringWriter();
+      Main main =
+          new Main(
+              new PrintWriter(out, true),
+              new PrintWriter(new BufferedWriter(new OutputStreamWriter(System.err, UTF_8)), true),
+              System.in);
+      assertThat(main.format("--aosp", path.toString())).isEqualTo(0);
+      assertThat(out.toString()).isEqualTo(expected);
+      // Formatting the output again must not change it.
+      Files.write(path, out.toString().getBytes(UTF_8));
+    }
+  }
 }
