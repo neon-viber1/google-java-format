@@ -239,7 +239,7 @@ public final class Formatter {
   /// have fit on the first line. That is the shape produced by wrapping a trailing line comment.
   /// This is a conservative textual check, used only to avoid a second formatting pass for most
   /// inputs.
-  private boolean hasWrappedTrailingLineComment(String contents) {
+  boolean hasWrappedTrailingLineComment(String contents) {
     Iterator<String> lines = Newlines.lineIterator(contents);
     String previous = null;
     while (lines.hasNext()) {
@@ -247,7 +247,11 @@ public final class Formatter {
       String stripped = line.strip();
       if (previous != null && stripped.startsWith("//")) {
         int idx = previous.indexOf("//");
-        if (idx > 0 && Character.isWhitespace(previous.charAt(idx - 1))) {
+        // Require code before the comment: a standalone comment block filled close to the column
+        // limit has the same shape, but is already stable.
+        if (idx > 0
+            && Character.isWhitespace(previous.charAt(idx - 1))
+            && !previous.substring(0, idx).isBlank()) {
           String text = stripped.substring(2).strip();
           int space = text.indexOf(' ');
           String firstWord = space < 0 ? text : text.substring(0, space);

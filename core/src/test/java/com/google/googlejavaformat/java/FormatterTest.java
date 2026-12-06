@@ -106,6 +106,22 @@ public final class FormatterTest {
   }
 
   @Test
+  public void filledStandaloneCommentBlockDoesNotTriggerExtraPass() throws Exception {
+    String words = "word ".repeat(30);
+    String line1 = "  // " + words.substring(0, 94).stripTrailing();
+    String block = "class T {\n" + line1 + "\n  // overflowing second line\n  int x;\n}\n";
+    Formatter formatter = new Formatter();
+    assertThat(line1.length()).isAtLeast(95);
+    assertThat(formatter.hasWrappedTrailingLineComment(block)).isFalse();
+    assertThat(formatter.formatSource(formatter.formatSource(block)))
+        .isEqualTo(formatter.formatSource(block));
+    String trailing =
+        "class T {\n  int x; // " + words.substring(0, 80).stripTrailing()
+            + "\n  // overflowing second line\n}\n";
+    assertThat(formatter.hasWrappedTrailingLineComment(trailing)).isTrue();
+  }
+
+  @Test
   public void testFormatNonJavaFiles() throws Exception {
     StringWriter out = new StringWriter();
     StringWriter err = new StringWriter();
