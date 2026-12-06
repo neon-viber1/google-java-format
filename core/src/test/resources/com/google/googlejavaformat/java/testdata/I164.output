@@ -1,0 +1,65 @@
+public class CommentedTest {
+
+  public boolean comparableOrSuperclassEitherWay(ProglangType other) {
+    if (this == other) // ProglangType objects are interned
+      return true;
+
+    if (((this.base == BASE_OBJECT) && other.baseIsObject()) // interned strings
+        || ((other.base == BASE_OBJECT) && baseIsObject())) // interned strings
+      return true;
+
+    return false;
+  }
+
+  void ifs(boolean a, boolean b) {
+    if (a) // c
+      foo();
+    if (a) {
+    } else if (b) // c
+      foo();
+    if (a) foo();
+    else // c
+      bar();
+    if (a) // c
+    {
+      foo();
+    }
+    if (a) /* block */ foo();
+  }
+
+  void loops(boolean a, int n, java.util.List<String> list) {
+    while (a) // c
+      foo();
+    for (int i = 0; i < n; i++) // c
+      foo();
+    for (String s : list) // c
+      foo(s);
+    do // c
+      foo();
+    while (a);
+  }
+
+  int ret() {
+    return // foo
+        bar;
+  }
+
+  void thrower(Exception e) {
+    throw // c
+        e;
+  }
+
+  void asserter(boolean x) {
+    assert // c
+        x;
+  }
+
+  int yielder(int k) {
+    return switch (k) {
+      default -> {
+        yield // c
+            k;
+      }
+    };
+  }
+}
