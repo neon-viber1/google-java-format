@@ -26,6 +26,7 @@ import com.google.common.collect.ImmutableRangeSet;
 import com.google.common.collect.Range;
 import com.google.common.collect.RangeSet;
 import com.google.common.collect.TreeRangeMap;
+import com.google.common.collect.TreeRangeSet;
 import com.google.googlejavaformat.Newlines;
 import com.sun.source.tree.BinaryTree;
 import com.sun.source.tree.LiteralTree;
@@ -34,11 +35,13 @@ import com.sun.source.tree.Tree;
 import com.sun.source.tree.Tree.Kind;
 import com.sun.source.util.TreePath;
 import com.sun.source.util.TreePathScanner;
+import com.sun.source.util.TreeScanner;
 import com.sun.tools.javac.tree.JCTree;
 import com.sun.tools.javac.util.Context;
 import com.sun.tools.javac.util.Position;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.Deque;
 import java.util.Iterator;
 import java.util.List;
@@ -70,6 +73,9 @@ public final class StringWrapper {
       final int columnLimit, String input, Formatter formatter, RangeSet<Integer> characterRanges)
       throws FormatterException {
     JavaFormatterOptions options = formatter.options();
+    Merged merged = mergeAdjacentStringLiterals(input, formatter, characterRanges);
+    input = merged.contents();
+    characterRanges = merged.characterRanges();
     if (!needWrapping(columnLimit, input, options)) {
       // fast path
       return input;
@@ -114,6 +120,143 @@ public final class StringWrapper {
     }
 
     return result;
+  }
+
+  /// Source text and the character ranges that were requested to be formatted in it.
+  private record Merged(String contents, RangeSet<Integer> characterRanges) {}
+
+  /// Merges string literals that are adjacent operands of a `+` chain and on the same line, e.g.
+  /// `"a " + "b"` becomes `"a b"`, and reformats the affected code.
+  private static Merged mergeAdjacentStringLiterals(
+      String input, Formatter formatter, RangeSet<Integer> characterRanges)
+      throws FormatterException {
+    Merged unchanged = new Merged(input, characterRanges);
+    if (!input.contains("\"")) {
+      return unchanged;
+    }
+    JCTree.JCCompilationUnit unit = parse(input, /* allowStringFolding= */ false);
+    List<Replacement> deletions = new ArrayList<>();
+    List<Range<Integer>> mergedRanges = new ArrayList<>();
+    String source = input;
+    new TreeScanner<Void, Void>() {
+      @Override
+      public Void visitBinary(BinaryTree tree, Void unused) {
+        if (tree.getKind() == Kind.PLUS) {
+          Tree left = tree.getLeftOperand();
+          if (left.getKind() == Kind.PLUS) {
+            left = ((BinaryTree) left).getRightOperand();
+          }
+          Tree right = tree.getRightOperand();
+          if (canMerge(source, unit, characterRanges, left, right)) {
+            deletions.add(
+                Replacement.create(
+                    getEndPosition(left, unit) - 1, getStartPosition(right) + 1, ""));
+            mergedRanges.add(Range.closedOpen(getStartPosition(left), getEndPosition(right, unit)));
+          }
+        }
+        return super.visitBinary(tree, null);
+      }
+    }.scan(unit, null);
+    if (deletions.isEmpty()) {
+      return unchanged;
+    }
+    deletions.sort(Comparator.comparingInt(r -> r.replaceRange().lowerEndpoint()));
+    Edit deleted = Edit.apply(input, deletions);
+    RangeSet<Integer> toFormat = TreeRangeSet.create();
+    for (Range<Integer> range : mergedRanges) {
+      toFormat.add(
+          Range.closedOpen(deleted.map(range.lowerEndpoint()), deleted.map(range.upperEndpoint())));
+    }
+    Edit formatted =
+        Edit.apply(
+            deleted.contents(),
+            formatter.getFormatReplacements(deleted.contents(), toFormat.asRanges()));
+    // Check that merging did not change the meaning of the program.
+    String expected = parse(input, /* allowStringFolding= */ true).toString();
+    String actual;
+    try {
+      actual = parse(formatted.contents(), /* allowStringFolding= */ true).toString();
+    } catch (FormatterException e) {
+      throw somethingHasGoneTerriblyWrong(
+          "it would produce code that does not parse (" + e.getMessage() + ")",
+          formatted.contents(),
+          input);
+    }
+    if (!expected.equals(actual)) {
+      throw somethingHasGoneTerriblyWrong("it would unexpectedly change the AST", actual, expected);
+    }
+    return new Merged(
+        formatted.contents(),
+        formatted.mapRanges(deleted.mapRanges(characterRanges.asRanges()).asRanges()));
+  }
+
+  private static boolean canMerge(
+      String input,
+      JCTree.JCCompilationUnit unit,
+      RangeSet<Integer> characterRanges,
+      Tree left,
+      Tree right) {
+    if (!isPlainStringLiteral(input, left) || !isPlainStringLiteral(input, right)) {
+      return false;
+    }
+    int leftStart = getStartPosition(left);
+    int leftEnd = getEndPosition(left, unit);
+    int rightStart = getStartPosition(right);
+    int rightEnd = getEndPosition(right, unit);
+    if (!characterRanges.encloses(Range.closedOpen(leftStart, rightEnd))) {
+      return false;
+    }
+    // Only whitespace and a single `+`, on one line, may separate the literals. This excludes
+    // comments and line breaks.
+    if (!input.substring(leftEnd, rightStart).matches("[ \\t]*\\+[ \\t]*")) {
+      return false;
+    }
+    String leftBody = input.substring(leftStart + 1, leftEnd - 1);
+    String rightBody = input.substring(rightStart + 1, rightEnd - 1);
+    if (leftBody.isEmpty() || rightBody.isEmpty()) {
+      return false;
+    }
+    // Unicode escapes are translated before lexing, and could combine with neighbouring text.
+    if (leftBody.contains("\\u") || rightBody.contains("\\u")) {
+      return false;
+    }
+    // An octal escape with fewer than three digits would absorb a leading octal digit.
+    return !(endsWithShortOctalEscape(leftBody) && isOctalDigit(rightBody.charAt(0)));
+  }
+
+  private static boolean isPlainStringLiteral(String input, Tree tree) {
+    return tree.getKind() == Kind.STRING_LITERAL
+        && !input.startsWith(TEXT_BLOCK_DELIMITER, getStartPosition(tree));
+  }
+
+  private static boolean isOctalDigit(char c) {
+    return c >= '0' && c <= '7';
+  }
+
+  /// Returns true if the given literal body ends with an octal escape that is shorter than the
+  /// longest possible one.
+  private static boolean endsWithShortOctalEscape(String body) {
+    int i = 0;
+    while (i < body.length()) {
+      if (body.charAt(i) != '\\') {
+        i++;
+        continue;
+      }
+      if (i + 1 < body.length() && isOctalDigit(body.charAt(i + 1))) {
+        int max = body.charAt(i + 1) <= '3' ? 3 : 2;
+        int j = i + 1;
+        while (j < body.length() && j - i - 1 < max && isOctalDigit(body.charAt(j))) {
+          j++;
+        }
+        if (j == body.length() && j - i - 1 < max) {
+          return true;
+        }
+        i = j;
+      } else {
+        i += 2;
+      }
+    }
+    return false;
   }
 
   private static FormatterException somethingHasGoneTerriblyWrong(

@@ -226,7 +226,8 @@ and each of them can be turned off:
     no other formatting).
 *   `--skip-reordering-modifiers` keeps modifiers in their existing order.
 *   `--skip-reflowing-long-strings` disables splitting string literals that
-    exceed the column limit.
+    exceed the column limit, and merging adjacent string literals (not text
+    blocks) concatenated with `+` on one line, e.g. `"a " + "b"`.
 *   `--skip-javadoc-formatting` leaves Javadoc comments unformatted.
 
 Run `google-java-format --help` for the full command-line reference. When using
