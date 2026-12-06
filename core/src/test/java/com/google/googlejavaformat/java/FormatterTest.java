@@ -333,6 +333,41 @@ public final class FormatterTest {
   }
 
   @Test
+  public void lineCommentTabs() throws FormatterException {
+    String input =
+        "class T {\n"
+            + "  // here is tab \t.\n"
+            + "  //\tfoo\n"
+            + "  int x; // a\t\tb\n"
+            + "  String s = \"a\\tb\\t\"; // c\td\n"
+            + "  // long long long long long long long long long long long long\tlong long long"
+            + " long long long long long long long\n"
+            + "}\n";
+    String output = new Formatter().formatSource(input);
+    String expect =
+        """
+        class T {
+          // here is tab  .
+          // foo
+          int x; // a b
+          String s = "a\\tb\\t"; // c d
+          // long long long long long long long long long long long long long long long long long long long
+          // long long long
+        }
+        """;
+    assertThat(output).isEqualTo(expect);
+    assertThat(new Formatter().formatSource(output)).isEqualTo(output);
+  }
+
+  @Test
+  public void markdownLineCommentTabsPreserved() throws FormatterException {
+    String input = "class T {\n  /// a\tb\n  int x;\n}\n";
+    Formatter formatter =
+        new Formatter(JavaFormatterOptions.builder().formatJavadoc(false).build());
+    assertThat(formatter.formatSource(input)).isEqualTo(input);
+  }
+
+  @Test
   public void noBlankAfterLineCommentWithInteriorBlankLine() throws FormatterException {
     String input =
         """
