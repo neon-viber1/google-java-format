@@ -14,6 +14,9 @@
 
 package com.google.googlejavaformat.java;
 
+import static com.google.common.collect.ImmutableList.toImmutableList;
+import static com.google.common.collect.ImmutableSet.toImmutableSet;
+
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
 import com.google.common.collect.Iterators;
@@ -25,10 +28,12 @@ import com.google.common.io.CharSource;
 import com.google.errorprone.annotations.Immutable;
 import com.google.googlejavaformat.CommentsHelper;
 import com.google.googlejavaformat.FormattingError;
+import com.google.googlejavaformat.Input;
 import com.google.googlejavaformat.Newlines;
 import com.google.googlejavaformat.layout.Doc;
 import com.google.googlejavaformat.layout.LayoutBuilder;
 import com.google.googlejavaformat.layout.LayoutSolver;
+import com.sun.tools.javac.tree.JCTree.JCClassDecl;
 import com.sun.tools.javac.tree.JCTree.JCCompilationUnit;
 import com.sun.tools.javac.util.Context;
 import java.io.IOException;
@@ -114,6 +119,12 @@ public final class Formatter {
       javaInput.setCompilationUnit(unit);
     }
     LayoutBuilder builder = new LayoutBuilder(javaInput, javaOutput);
+    ImmutableList<Input.Tok> headerComments = headerComments(javaInput, unit);
+    ImmutableSet<Integer> headerCommentPositions =
+        headerComments.stream().map(Input.Tok::getPosition).collect(toImmutableSet());
+    builder.setHeaderCommentPositions(headerCommentPositions);
+    javaOutput.setVerbatimComments(
+        headerComments.stream().map(Input.Tok::getOriginalText).collect(toImmutableList()));
     ImmutableSet.Builder<Integer> markdownJavadocPositions = ImmutableSet.builder();
     // Output the compilation unit.
     JavaInputAstVisitor visitor =
@@ -126,9 +137,49 @@ public final class Formatter {
         new JavaCommentsHelper(
             Newlines.guessLineSeparator(javaInput.getText()),
             options,
-            markdownJavadocPositions.build());
+            markdownJavadocPositions.build(),
+            headerCommentPositions);
     LayoutSolver.format(doc, options.maxLineLength(), javaOutput, commentsHelper);
     javaOutput.flush();
+  }
+
+  /// Returns the positions of the comments that precede the first token of the compilation unit
+  /// (for example license headers), which are not reformatted.
+  ///
+  /// A Javadoc comment that documents the first declaration of a `package-info.java`, a
+  /// `module-info.java`, or a type declared in the default package without imports is not part of
+  /// the header, and is still formatted.
+  private static ImmutableList<Input.Tok> headerComments(
+      JavaInput javaInput, JCCompilationUnit unit) {
+    if (javaInput.getTokens().isEmpty()) {
+      return ImmutableList.of();
+    }
+    var firstToken = javaInput.getTokens().get(0);
+    List<Input.Tok> comments = new ArrayList<>();
+    Input.Tok lastJavadoc = null;
+    for (Input.Tok tok : firstToken.getToksBefore()) {
+      if (tok.isComment()) {
+        comments.add(tok);
+        if (tok.isJavadocComment()) {
+          lastJavadoc = tok;
+        }
+      }
+    }
+    if (lastJavadoc != null && documentsFirstDeclaration(unit)) {
+      comments.remove(lastJavadoc);
+    }
+    return ImmutableList.copyOf(comments);
+  }
+
+  private static boolean documentsFirstDeclaration(JCCompilationUnit unit) {
+    if (unit.getModule() != null) {
+      return true;
+    }
+    boolean hasType = unit.getTypeDecls().stream().anyMatch(d -> d instanceof JCClassDecl);
+    if (unit.getPackage() != null) {
+      return !hasType;
+    }
+    return unit.getImports().isEmpty() && hasType;
   }
 
   static boolean errorDiagnostic(Diagnostic<?> input) {

@@ -32,6 +32,7 @@ import com.google.googlejavaformat.Input.Token;
 import com.google.googlejavaformat.Newlines;
 import com.google.googlejavaformat.OpsBuilder.BlankLineWanted;
 import com.google.googlejavaformat.Output;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Iterator;
@@ -39,6 +40,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.IntFunction;
 import java.util.function.ToIntFunction;
+import java.util.regex.Matcher;
 
 /*
  * Throughout this file, {@code i} is an index for input lines, {@code j} is an index for output
@@ -51,6 +53,7 @@ import java.util.function.ToIntFunction;
 public final class JavaOutput extends Output {
   private final String lineSeparator;
   private final Input javaInput; // Used to follow along while emitting the output.
+  private final ArrayDeque<String> verbatimComments = new ArrayDeque<>();
   private final CommentsHelper commentsHelper; // Used to re-flow comments.
   private final IntFunction<String> indentFunction;
   private final ToIntFunction<CharSequence> visualLength;
@@ -130,6 +133,11 @@ public final class JavaOutput extends Output {
   // TODO(user): Add invariant.
   @Override
   public void append(String text, Range<Integer> range) {
+    // Header comments are the first comments to be emitted, in order.
+    boolean verbatim = !verbatimComments.isEmpty() && text.equals(verbatimComments.peek());
+    if (verbatim) {
+      verbatimComments.poll();
+    }
     if (!range.isEmpty()) {
       boolean sawNewlines = false;
       // Skip over input line we've passed.
@@ -179,18 +187,22 @@ public final class JavaOutput extends Output {
             }
           // falls through
           case '\n':
+            if (spacesPending.length() > 0 && verbatim) {
+              // Whitespace at the end of a line of a comment that was emitted as written, such
+              // as in a license header, is part of the comment.
+              if (newlinesPending > 0) {
+                startPendingLines();
+                rangesSet = false;
+              }
+              lineBuilder.append(spacesPending);
+            }
             spacesPending = new StringBuilder();
             ++newlinesPending;
             break;
           default:
-            while (newlinesPending > 0) {
-              // drop leading blank lines
-              if (!mutableLines.isEmpty() || lineBuilder.length() > 0) {
-                mutableLines.add(lineBuilder.toString());
-              }
-              lineBuilder = new StringBuilder();
+            if (newlinesPending > 0) {
+              startPendingLines();
               rangesSet = false;
-              --newlinesPending;
             }
             if (spacesPending.length() > 0) {
               lineBuilder.append(spacesPending);
@@ -209,8 +221,34 @@ public final class JavaOutput extends Output {
         }
       }
     }
+    if (verbatim && text.startsWith("//") && spacesPending.length() > 0) {
+      // Whitespace at the end of a line comment that was emitted as written is part of it.
+      lineBuilder.append(spacesPending);
+      spacesPending = new StringBuilder();
+    }
     if (!range.isEmpty()) {
       lastK = range.upperEndpoint();
+    }
+  }
+
+  /// Sets the text, in output order, of the leading comments that are emitted as written, so
+  /// trailing whitespace in them is kept.
+  void setVerbatimComments(List<String> texts) {
+    verbatimComments.clear();
+    for (String text : texts) {
+      verbatimComments.add(text.replaceAll("\\R", Matcher.quoteReplacement(lineSeparator)));
+    }
+  }
+
+  // Ends the lines that precede the text about to be appended.
+  private void startPendingLines() {
+    while (newlinesPending > 0) {
+      // drop leading blank lines
+      if (!mutableLines.isEmpty() || lineBuilder.length() > 0) {
+        mutableLines.add(lineBuilder.toString());
+      }
+      lineBuilder = new StringBuilder();
+      --newlinesPending;
     }
   }
 

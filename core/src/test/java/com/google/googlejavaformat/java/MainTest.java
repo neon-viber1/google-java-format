@@ -858,4 +858,27 @@ class T {
     assertThat(main.format("--max-line-length=30", "-")).isEqualTo(0);
     assertThat(out.toString()).isEqualTo(expected);
   }
+
+  @Test
+  public void headerCommentsAreNotReportedAsChanged() throws Exception {
+    String input =
+        "/**\n"
+            + " * Copyright 2017\n"
+            + " *\n"
+            + " * Licensed under the License;\n"
+            + " * you may not use this file.\n"
+            + " */\n\n"
+            + "package p;\n\n"
+            + "class A {}\n";
+    StringWriter out = new StringWriter();
+    StringWriter err = new StringWriter();
+    Main main =
+        new Main(
+            new PrintWriter(out, true),
+            new PrintWriter(err, true),
+            new ByteArrayInputStream(input.getBytes(UTF_8)));
+    assertThat(main.format("--dry-run", "--set-exit-if-changed", "--assume-filename=A.java", "-"))
+        .isEqualTo(0);
+    assertThat(out.toString()).isEmpty();
+  }
 }

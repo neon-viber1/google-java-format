@@ -21,6 +21,8 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.Assert.assertThrows;
 
 import com.google.common.base.Enums;
+import com.google.common.collect.ImmutableList;
+import com.google.common.collect.Range;
 import com.google.common.io.CharStreams;
 import com.google.googlejavaformat.java.JavaFormatterOptions.Style;
 import java.io.ByteArrayInputStream;
@@ -1418,5 +1420,149 @@ class T {
         }
         """;
     assertThat(new Formatter().formatSource(input)).isEqualTo(expected);
+  }
+
+  private static final ImmutableList<String> LICENSE_LINES =
+      ImmutableList.of(
+          "Copyright 2017 Example",
+          "",
+          "Licensed under the Apache License, Version 2.0 (the \"License\");",
+          "you may not use this file except in compliance with the License.",
+          "You may obtain a copy of the License at",
+          "",
+          "     http://www.apache.org/licenses/LICENSE-2.0",
+          "",
+          "Unless required by applicable law or agreed to in writing, software",
+          "distributed under the License is distributed on an \"AS IS\" BASIS,",
+          "WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.",
+          "See the License for the specific language governing permissions and",
+          "limitations under the License.");
+
+  /// A license header in the given comment style; `blank` is the text of empty lines after ` *`.
+  private static String license(String open, String blank) {
+    StringBuilder sb = new StringBuilder(open).append('\n');
+    for (String line : LICENSE_LINES) {
+      sb.append(line.isEmpty() ? " *" + blank : " * " + line).append('\n');
+    }
+    return sb.append(" */\n").toString();
+  }
+
+  private static void assertUnchanged(String source) throws Exception {
+    String once = new Formatter().formatSource(source);
+    assertThat(once).isEqualTo(source);
+    assertThat(new Formatter().formatSource(once)).isEqualTo(once);
+  }
+
+  @Test
+  public void headerJavadocStyleBeforePackageIsUnchanged() throws Exception {
+    String input = license("/**", "") + "\npackage p;\n\nclass A {}\n";
+    assertUnchanged(input);
+    assertThat(input).doesNotContain("<p>");
+  }
+
+  @Test
+  public void headerBlockCommentKeepsTrailingWhitespace() throws Exception {
+    assertUnchanged(license("/*", " ") + "\npackage p;\n\nclass A {}\n");
+  }
+
+  @Test
+  public void headerLongLineIsNotWrapped() throws Exception {
+    String longLine = " * " + "word ".repeat(24).trim();
+    String input = "/**\n" + longLine + "\n */\n\npackage p;\n\nclass A {}\n";
+    assertUnchanged(input);
+  }
+
+  @Test
+  public void headerContinuationIndentationIsKept() throws Exception {
+    String input = "/*\n   Copyright\n      indented   \n * odd\n */\npackage p;\n\nclass A {}\n";
+    assertUnchanged(input);
+  }
+
+  @Test
+  public void headerLineCommentsAreUnchanged() throws Exception {
+    assertUnchanged("//   Copyright 2017   \n//     Licensed  \n\npackage p;\n\nclass A {}\n");
+  }
+
+  @Test
+  public void multipleHeaderComments() throws Exception {
+    assertUnchanged(license("/*", " ") + "//   trailing   \n\npackage p;\n\nclass A {}\n");
+  }
+
+  @Test
+  public void headerBeforeImportsWithoutPackage() throws Exception {
+    assertUnchanged(
+        license("/**", " ") + "\nimport java.util.List;\n\nclass A {\n  List<?> l;\n}\n");
+  }
+
+  @Test
+  public void headerBeforeDefaultPackageTypeWithJavadoc() throws Exception {
+    String input = license("/*", " ") + "\n/**   Class    doc. */\nclass A {}\n";
+    String expected = license("/*", " ") + "\n/** Class doc. */\nclass A {}\n";
+    assertThat(new Formatter().formatSource(input)).isEqualTo(expected);
+  }
+
+  @Test
+  public void defaultPackageTypeJavadocIsFormatted() throws Exception {
+    assertThat(new Formatter().formatSource("/**   short   doc */ class A {}\n"))
+        .isEqualTo("/** short doc */\nclass A {}\n");
+  }
+
+  @Test
+  public void packageInfoDocIsFormatted() throws Exception {
+    String input = "/* license   \n */\n\n/** Package    doc. */\npackage p;\n";
+    String expected = "/* license   \n */\n\n/** Package doc. */\npackage p;\n";
+    assertThat(new Formatter().formatSource(input)).isEqualTo(expected);
+  }
+
+  @Test
+  public void moduleInfoDocIsFormatted() throws Exception {
+    String input = "/* license   \n */\n\n/** Module    doc. */\nmodule m {}\n";
+    String expected = "/* license   \n */\n\n/** Module doc. */\nmodule m {}\n";
+    assertThat(new Formatter().formatSource(input)).isEqualTo(expected);
+  }
+
+  @Test
+  public void commentsAfterFirstTokenAreStillFormatted() throws Exception {
+    String input =
+        "package p;\n/* between   \n   x */\nimport java.util.List;\n\nclass A {\n"
+            + "  /* inside   \n   y */\n  List<?> l;\n}\n";
+    String expected =
+        "package p;\n\n/* between\nx */\nimport java.util.List;\n\nclass A {\n"
+            + "  /* inside\n  y */\n  List<?> l;\n}\n";
+    assertThat(new Formatter().formatSource(input)).isEqualTo(expected);
+  }
+
+  @Test
+  public void headerCrlf() throws Exception {
+    String input = (license("/*", " ") + "\npackage p;\n\nclass A {}\n").replace("\n", "\r\n");
+    assertUnchanged(input);
+  }
+
+  @Test
+  public void headerPartialFormatting() throws Exception {
+    String input = license("/*", " ") + "\npackage p;\n\nclass A {  }\n";
+    int end = license("/*", " ").length();
+    String output = new Formatter().formatSource(input, ImmutableList.of(Range.closedOpen(0, end)));
+    assertThat(output).isEqualTo(input);
+  }
+
+  @Test
+  public void javadocBeforeTypeIsStillFormatted() throws Exception {
+    String input = "package p;\n\n" + license("/**", "") + "class A {}\n";
+    assertThat(new Formatter().formatSource(input)).contains("<p>Licensed");
+    String afterImport =
+        "package p;\n\nimport java.util.List;\n\n" + license("/**", "") + "class A {}\n";
+    assertThat(new Formatter().formatSource(afterImport)).contains("<p>Licensed");
+  }
+
+  @Test
+  public void headerDoesNotAffectOtherBlockCommentsWithBlankLines() throws Exception {
+    String input =
+        license("/*", " ")
+            + "\npackage p;\n\nclass A {\n  /*\n   * a\n\n   * b\n   */\n  int x;\n}\n";
+    String output = new Formatter().formatSource(input);
+    assertThat(output).contains(" * \n");
+    assertThat(output.substring(license("/*", " ").length())).doesNotContain(" \n");
+    assertThat(new Formatter().formatSource(output)).isEqualTo(output);
   }
 }
