@@ -559,7 +559,7 @@ class JavaInputAstVisitor extends TreePathScanner<Void, Void> {
       boolean allowFilledElementsOnOwnLine = shortItems || !inMemberValuePair;
 
       builder.open(plusTwo);
-      tokenBreakTrailingComment("{", plusTwo);
+      tokenBreakTrailingComment("{", ZERO);
       boolean hasTrailingComma = hasTrailingToken(builder.getInput(), expressions, ",");
       builder.breakOp(hasTrailingComma ? FillMode.FORCED : FillMode.UNIFIED, "", ZERO);
       if (allowFilledElementsOnOwnLine) {
@@ -2365,7 +2365,10 @@ class JavaInputAstVisitor extends TreePathScanner<Void, Void> {
     } else {
       builder.open(ZERO);
       builder.open(plusTwo);
-      tokenBreakTrailingComment("{", plusTwo);
+      // The break before a trailing comment is emitted inside the indented level, so a block with
+      // statements must not indent it a second time. An empty block has nothing to anchor the
+      // level, so its comment still needs the block indent.
+      tokenBreakTrailingComment("{", node.getStatements().isEmpty() ? plusTwo : ZERO);
       if (allowLeadingBlankLine == AllowLeadingBlankLine.NO) {
         builder.blankLineWanted(BlankLineWanted.NO);
       } else {

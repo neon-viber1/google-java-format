@@ -1419,4 +1419,58 @@ class T {
         """;
     assertThat(new Formatter().formatSource(input)).isEqualTo(expected);
   }
+
+  @Test
+  public void blockCommentAfterOpeningBraceIsIdempotent() throws Exception {
+    String input =
+        """
+        class Xyz {
+          void foo() {
+            int i = 0;
+        switch (i) {
+                  case 18:
+                    { /* Break so we don't hit fall-through warning: */ break;/* ignore STRING */
+                    }
+                  }}}
+        """;
+    String google =
+        """
+        class Xyz {
+          void foo() {
+            int i = 0;
+            switch (i) {
+              case 18:
+                {
+                  /* Break so we don't hit fall-through warning: */
+                  break; /* ignore STRING */
+                }
+            }
+          }
+        }
+        """;
+    String aosp =
+        """
+        class Xyz {
+            void foo() {
+                int i = 0;
+                switch (i) {
+                    case 18:
+                        {
+                            /* Break so we don't hit fall-through warning: */
+                            break; /* ignore STRING */
+                        }
+                }
+            }
+        }
+        """;
+    Formatter googleFormatter = new Formatter();
+    String once = googleFormatter.formatSource(input);
+    assertThat(once).isEqualTo(google);
+    assertThat(googleFormatter.formatSource(once)).isEqualTo(once);
+    Formatter aospFormatter =
+        new Formatter(JavaFormatterOptions.builder().style(Style.AOSP).build());
+    String aospOnce = aospFormatter.formatSource(input);
+    assertThat(aospOnce).isEqualTo(aosp);
+    assertThat(aospFormatter.formatSource(aospOnce)).isEqualTo(aospOnce);
+  }
 }
