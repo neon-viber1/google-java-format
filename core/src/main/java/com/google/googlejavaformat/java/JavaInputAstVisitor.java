@@ -619,7 +619,7 @@ class JavaInputAstVisitor extends TreePathScanner<Void, Void> {
   public Void visitAssert(AssertTree node, Void unused) {
     sync(node);
     builder.open(ZERO);
-    token("assert");
+    tokenBeforeOperand("assert");
     builder.space();
     builder.open(node.getDetail() == null ? ZERO : plusFour);
     builder.fenceComments();
@@ -765,7 +765,7 @@ class JavaInputAstVisitor extends TreePathScanner<Void, Void> {
   @Override
   public Void visitDoWhileLoop(DoWhileLoopTree node, Void unused) {
     sync(node);
-    token("do");
+    tokenBeforeStatement("do", node.getStatement());
     visitStatement(
         node.getStatement(),
         CollapseEmptyOrNot.YES,
@@ -810,7 +810,7 @@ class JavaInputAstVisitor extends TreePathScanner<Void, Void> {
         /* trailing= */ Optional.empty());
     builder.close();
     builder.headerEnd();
-    token(")");
+    tokenBeforeStatement(")", node.getStatement());
     builder.close();
     visitStatement(
         node.getStatement(),
@@ -1148,7 +1148,7 @@ class JavaInputAstVisitor extends TreePathScanner<Void, Void> {
     }
     builder.close();
     builder.headerEnd();
-    token(")");
+    tokenBeforeStatement(")", node.getStatement());
     visitStatement(
         node.getStatement(),
         CollapseEmptyOrNot.YES,
@@ -1192,7 +1192,7 @@ class JavaInputAstVisitor extends TreePathScanner<Void, Void> {
       builder.headerStart();
       scan(skipParen(expressions.get(i)), null);
       builder.headerEnd();
-      token(")");
+      tokenBeforeStatement(")", statements.get(i));
       // An empty block can collapse to "{}" if there are no if/else or else clauses
       boolean onlyClause = expressionsN == 1 && node.getElseStatement() == null;
       // Trailing blank lines are permitted if this isn't the last clause
@@ -1211,7 +1211,7 @@ class JavaInputAstVisitor extends TreePathScanner<Void, Void> {
       } else {
         builder.forcedBreak();
       }
-      token("else");
+      tokenBeforeStatement("else", node.getElseStatement());
       visitStatement(
           node.getElseStatement(),
           CollapseEmptyOrNot.NO,
@@ -1963,10 +1963,12 @@ class JavaInputAstVisitor extends TreePathScanner<Void, Void> {
   @Override
   public Void visitReturn(ReturnTree node, Void unused) {
     sync(node);
-    token("return");
     if (node.getExpression() != null) {
+      tokenBeforeOperand("return");
       builder.space();
       scan(node.getExpression(), null);
+    } else {
+      token("return");
     }
     token(";");
     return null;
@@ -2119,7 +2121,7 @@ class JavaInputAstVisitor extends TreePathScanner<Void, Void> {
   @Override
   public Void visitThrow(ThrowTree node, Void unused) {
     sync(node);
-    token("throw");
+    tokenBeforeOperand("throw");
     builder.space();
     scan(node.getExpression(), null);
     token(";");
@@ -2285,7 +2287,7 @@ class JavaInputAstVisitor extends TreePathScanner<Void, Void> {
     builder.headerStart();
     scan(skipParen(node.getCondition()), null);
     builder.headerEnd();
-    token(")");
+    tokenBeforeStatement(")", node.getStatement());
     visitStatement(
         node.getStatement(),
         CollapseEmptyOrNot.YES,
@@ -4189,6 +4191,26 @@ class JavaInputAstVisitor extends TreePathScanner<Void, Void> {
         /* breakAndIndentTrailingComment= */ Optional.empty());
   }
 
+  /// Emit a [Doc.Token] that is followed by a statement which is not a block, so that a trailing
+  /// line comment doesn't change the indentation of that statement.
+  private void tokenBeforeStatement(String token, StatementTree statement) {
+    if (statement.getKind() == BLOCK) {
+      token(token);
+    } else {
+      tokenIndentAfterLineComment(token, plusTwo);
+    }
+  }
+
+  /// Emit a keyword that is followed by an operand, so that a trailing line comment doesn't change
+  /// the indentation of the operand.
+  private void tokenBeforeOperand(String token) {
+    tokenIndentAfterLineComment(token, plusFour);
+  }
+
+  private void tokenIndentAfterLineComment(String token, Indent plusIndentAfterLineComment) {
+    builder.tokenIndentAfterLineComment(token, plusIndentAfterLineComment);
+  }
+
   /// Emit a [Doc.Token], and breaks and indents trailing javadoc or block comments.
   final void tokenBreakTrailingComment(String token, Indent breakAndIndentTrailingComment) {
     builder.token(
@@ -4240,7 +4262,7 @@ class JavaInputAstVisitor extends TreePathScanner<Void, Void> {
   @Override
   public Void visitYield(YieldTree node, Void aVoid) {
     sync(node);
-    token("yield");
+    tokenBeforeOperand("yield");
     builder.space();
     scan(node.getValue(), null);
     token(";");

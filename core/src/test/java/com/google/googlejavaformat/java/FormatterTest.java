@@ -1419,4 +1419,33 @@ class T {
         """;
     assertThat(new Formatter().formatSource(input)).isEqualTo(expected);
   }
+
+  @Test
+  public void statementAfterTrailingLineCommentAosp() throws Exception {
+    String input =
+        """
+        class T {
+          boolean f(Object other) {
+            if (this == other) // comment
+            return true;
+            return // foo
+            false;
+          }
+        }
+        """;
+    String expected =
+        """
+        class T {
+            boolean f(Object other) {
+                if (this == other) // comment
+                    return true;
+                return // foo
+                        false;
+            }
+        }
+        """;
+    Formatter formatter =
+        new Formatter(JavaFormatterOptions.builder().style(Style.AOSP).build());
+    assertThat(formatter.formatSource(input)).isEqualTo(expected);
+  }
 }

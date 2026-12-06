@@ -120,6 +120,7 @@ public final class LayoutBuilder {
                 RealOrImaginary.IMAGINARY,
                 ZERO,
                 /* breakAndIndentTrailingComment= */ Optional.empty(),
+                /* plusIndentAfterLineComment= */ ZERO,
                 /* linesIndentedToTokenStart= */ Optional.empty()));
       }
     }
@@ -285,6 +286,19 @@ public final class LayoutBuilder {
         realOrImaginary,
         plusIndentCommentsBefore,
         breakAndIndentTrailingComment,
+        /* plusIndentAfterLineComment= */ ZERO,
+        Optional.empty());
+  }
+
+  /// Emits a token whose following line, when the token is followed by a trailing line comment, is
+  /// indented by `plusIndentAfterLineComment`.
+  public void tokenIndentAfterLineComment(String token, Indent plusIndentAfterLineComment) {
+    token(
+        token,
+        RealOrImaginary.REAL,
+        ZERO,
+        /* breakAndIndentTrailingComment= */ Optional.empty(),
+        plusIndentAfterLineComment,
         Optional.empty());
   }
 
@@ -293,6 +307,7 @@ public final class LayoutBuilder {
       RealOrImaginary realOrImaginary,
       Indent plusIndentCommentsBefore,
       Optional<Indent> breakAndIndentTrailingComment,
+      Indent plusIndentAfterLineComment,
       Optional<ImmutableList<String>> linesIndentedToTokenStart) {
     ImmutableList<? extends Input.Token> tokens = input.getTokens();
     if (peekToken().filter(token::equals).isPresent()) {
@@ -302,6 +317,7 @@ public final class LayoutBuilder {
               RealOrImaginary.REAL,
               plusIndentCommentsBefore,
               breakAndIndentTrailingComment,
+              plusIndentAfterLineComment,
               linesIndentedToTokenStart));
     } else if (realOrImaginary.isReal()) {
       // Generated a "bad" token, which doesn't exist on the input. Complain, unless (for example)
@@ -316,7 +332,7 @@ public final class LayoutBuilder {
   /// Emits a real multi-line token whose non-empty lines after the first are indented to the column
   /// where the token starts, for example a text block.
   public void multilineToken(String token, ImmutableList<String> lines) {
-    token(token, RealOrImaginary.REAL, ZERO, Optional.empty(), Optional.of(lines));
+    token(token, RealOrImaginary.REAL, ZERO, Optional.empty(), ZERO, Optional.of(lines));
   }
 
   public void op(String op) {
@@ -539,8 +555,12 @@ public final class LayoutBuilder {
       out.add(new TokOp(tokAfter));
       // OpsBuilder adds two forced breaks after a trailing `///` comment (which is both a line
       // comment and a doc comment); one is enough.
-      if (breakAfter || tokAfter.isSlashSlashComment()) {
+      if (breakAfter) {
         out.add(forcedLineBreak());
+      } else if (tokAfter.isSlashSlashComment()) {
+        // The next line continues the construct that the token begins, so it is indented as it
+        // would be without the comment.
+        out.add(forcedLineBreak(tokenOp.plusIndentAfterLineComment()));
       }
     }
   }
@@ -836,6 +856,7 @@ public final class LayoutBuilder {
       RealOrImaginary realOrImaginary,
       Indent plusIndentCommentsBefore,
       Optional<Indent> breakAndIndentTrailingComment,
+      Indent plusIndentAfterLineComment,
       Optional<ImmutableList<String>> linesIndentedToTokenStart)
       implements Event {}
 
