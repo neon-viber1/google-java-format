@@ -227,7 +227,9 @@ and each of them can be turned off:
 *   `--skip-reordering-modifiers` keeps modifiers in their existing order.
 *   `--skip-reflowing-long-strings` disables splitting string literals that
     exceed the column limit.
-*   `--skip-javadoc-formatting` leaves Javadoc comments unformatted.
+*   `--skip-javadoc-formatting` leaves Javadoc comments unformatted. Javadoc-style
+    comments before the `package` or `import` declarations (typically license
+    headers) are always left unformatted.
 
 Run `google-java-format --help` for the full command-line reference. When using
 the formatter as a library, `JavaFormatterOptions.builder()` and

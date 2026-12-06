@@ -1419,4 +1419,63 @@ class T {
         """;
     assertThat(new Formatter().formatSource(input)).isEqualTo(expected);
   }
+
+  private static final String LICENSE_HEADER =
+      """
+      /**
+       * Copyright 2015 Example Authors.
+       *
+       * Licensed under the Apache License, Version 2.0 (the "License"); you may not use this file except in compliance with the License.
+       * You may obtain a copy of the License at
+       *
+       *     http://www.apache.org/licenses/LICENSE-2.0
+       * Unless required by applicable law or agreed to in writing, software
+       * distributed under the License is distributed on an "AS IS" BASIS.
+       */
+      """;
+
+  @Test
+  public void javadocStyleLicenseHeaderBeforePackageIsNotFormatted() throws Exception {
+    String input = LICENSE_HEADER + "package foo;\n\nclass Foo {}\n";
+    String output = new Formatter().formatSource(input);
+    assertThat(output).isEqualTo(input);
+    assertThat(new Formatter().formatSource(output)).isEqualTo(output);
+  }
+
+  @Test
+  public void javadocStyleLicenseHeaderBeforeImportIsNotFormatted() throws Exception {
+    String input =
+        LICENSE_HEADER + "import java.util.List;\n\nclass Foo {\n  List<String> x;\n}\n";
+    assertThat(new Formatter().formatSource(input)).isEqualTo(input);
+  }
+
+  @Test
+  public void javadocAfterImportsIsStillFormatted() throws Exception {
+    String input =
+        "package foo;\n\nimport java.util.List;\n\n/**\n * a\n *\n * b\n */\nclass Foo {\n  List<String> x;\n}\n";
+    String expected =
+        "package foo;\n\nimport java.util.List;\n\n/**\n * a\n *\n * <p>b\n */\nclass Foo {\n  List<String> x;\n}\n";
+    assertThat(new Formatter().formatSource(input)).isEqualTo(expected);
+  }
+
+  @Test
+  public void javadocOnClassWithoutPackageIsStillFormatted() throws Exception {
+    String input = "/**\n * a\n *\n * b\n */\nclass Foo {}\n";
+    String expected = "/**\n * a\n *\n * <p>b\n */\nclass Foo {}\n";
+    assertThat(new Formatter().formatSource(input)).isEqualTo(expected);
+  }
+
+  @Test
+  public void plainBlockLicenseHeaderBeforePackageOnlyTrimsTrailingWhitespace() throws Exception {
+    String input = "/*\n * Copyright   \n *\n * License\n */\npackage foo;\n\nclass Foo {}\n";
+    String expected = "/*\n * Copyright\n *\n * License\n */\npackage foo;\n\nclass Foo {}\n";
+    assertThat(new Formatter().formatSource(input)).isEqualTo(expected);
+  }
+
+  @Test
+  public void javadocOnPackageInfoIsStillFormatted() throws Exception {
+    String input = "/**\n * a\n *\n * b\n */\npackage foo;\n";
+    String expected = "/**\n * a\n *\n * <p>b\n */\npackage foo;\n";
+    assertThat(new Formatter().formatSource(input)).isEqualTo(expected);
+  }
 }

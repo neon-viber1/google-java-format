@@ -126,9 +126,29 @@ public final class Formatter {
         new JavaCommentsHelper(
             Newlines.guessLineSeparator(javaInput.getText()),
             options,
-            markdownJavadocPositions.build());
+            markdownJavadocPositions.build(),
+            unformattedHeaderEnd(unit));
     LayoutSolver.format(doc, options.maxLineLength(), javaOutput, commentsHelper);
     javaOutput.flush();
+  }
+
+  /// Returns the position before which Javadoc-style comments are left unformatted, or -1.
+  ///
+  /// Javadoc-style comments before the package or import declarations are typically license
+  /// headers, which the Javadoc formatter would mangle. The exception is a package declaration
+  /// with no type declarations (as in `package-info.java`), where the comment is real
+  /// documentation.
+  private static int unformattedHeaderEnd(JCCompilationUnit unit) {
+    int end = Integer.MAX_VALUE;
+    if (unit.getPackage() != null) {
+      if (unit.getTypeDecls().isEmpty() && unit.getImports().isEmpty()) {
+        return -1;
+      }
+      end = unit.getPackage().getStartPosition();
+    } else if (!unit.getImports().isEmpty()) {
+      end = unit.getImports().get(0).getStartPosition();
+    }
+    return end == Integer.MAX_VALUE ? -1 : end;
   }
 
   static boolean errorDiagnostic(Diagnostic<?> input) {
@@ -300,7 +320,7 @@ public final class Formatter {
         new JavaOutput(
             lineSeparator,
             javaInput,
-            new JavaCommentsHelper(lineSeparator, options, ImmutableSet.of()),
+            new JavaCommentsHelper(lineSeparator, options, ImmutableSet.of(), -1),
             options::indentString,
             options::visualLength);
     try {
