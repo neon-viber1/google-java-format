@@ -1,0 +1,46 @@
+/** Tetsing. */
+public class Test // comment
+    implements Runnable, Cloneable {}
+
+class OneImplemented // comment
+    implements Runnable {}
+
+class Extends // comment
+    extends Base {}
+
+class ExtendsThenImplements extends Base // comment
+    implements Runnable {}
+
+class Generic<T> // comment
+    implements Runnable {}
+
+interface I // comment
+    extends Runnable, Cloneable {}
+
+enum E // comment
+    implements Runnable {
+  A;
+
+  public void run() {}
+}
+
+record R(int x) // comment
+    implements Runnable {
+  public void run() {}
+}
+
+sealed interface S // comment
+    permits A, B {}
+
+final class A implements S {}
+
+final class B implements S {}
+
+class BlockComment /* comment */ implements Runnable {}
+
+class Outer {
+  class Inner // comment
+      implements Runnable {}
+}
+
+class NoComment implements Runnable, Cloneable {}
