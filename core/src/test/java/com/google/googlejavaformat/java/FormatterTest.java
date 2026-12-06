@@ -1419,4 +1419,103 @@ class T {
         """;
     assertThat(new Formatter().formatSource(input)).isEqualTo(expected);
   }
+
+  private static final String LONG_TODO_TEXT =
+      " We still have a lot of work to do here. We still have a lot of work to do here."
+          + " We still have a lot of work to do here. We still have a lot of work to do here.";
+
+  private static String formatComment(Formatter formatter, String comment) throws Exception {
+    return formatter.formatSource(
+        "class T {\n  void f() {\n    " + comment + "\n  }\n}\n");
+  }
+
+  private static java.util.List<String> commentLines(String output) {
+    return output.lines().filter(l -> l.trim().startsWith("//")).map(String::trim).toList();
+  }
+
+  @Test
+  public void todoLineCommentContinuationIsIndented() throws Exception {
+    Formatter formatter = new Formatter();
+    String output = formatComment(formatter, "// TODO:" + LONG_TODO_TEXT);
+    java.util.List<String> lines = commentLines(output);
+    assertThat(lines.size()).isAtLeast(2);
+    assertThat(lines.get(0)).startsWith("// TODO: We still have a lot of work to do here.");
+    for (String line : lines.subList(1, lines.size())) {
+      assertThat(line).containsMatch("^//  \\S");
+    }
+    output.lines().forEach(l -> assertThat(l.length()).isAtMost(100));
+    assertThat(formatter.formatSource(output)).isEqualTo(output);
+  }
+
+  @Test
+  public void todoLineCommentVariants() throws Exception {
+    Formatter formatter = new Formatter();
+    for (String head : new String[] {"// TODO(user):", "// TODO", "//TODO:"}) {
+      String output = formatComment(formatter, head + LONG_TODO_TEXT);
+      java.util.List<String> lines = commentLines(output);
+      assertThat(lines.get(0)).startsWith("// TODO");
+      for (String line : lines.subList(1, lines.size())) {
+        assertThat(line).containsMatch("^//  \\S");
+      }
+      assertThat(formatter.formatSource(output)).isEqualTo(output);
+    }
+  }
+
+  @Test
+  public void todoLineCommentWrapsToManyLines() throws Exception {
+    Formatter formatter =
+        new Formatter(
+            JavaFormatterOptions.builder()
+                .style(Style.GOOGLE.toBuilder().maxLineLength(40).build())
+                .build());
+    String output = formatComment(formatter, "// TODO:" + LONG_TODO_TEXT);
+    java.util.List<String> lines = commentLines(output);
+    assertThat(lines.size()).isAtLeast(4);
+    for (String line : lines.subList(1, lines.size())) {
+      assertThat(line).containsMatch("^//  \\S");
+    }
+    output.lines().forEach(l -> assertThat(l.length()).isAtMost(40));
+    assertThat(formatter.formatSource(output)).isEqualTo(output);
+  }
+
+  @Test
+  public void todoLineCommentAosp() throws Exception {
+    Formatter formatter = new Formatter(JavaFormatterOptions.builder().style(Style.AOSP).build());
+    String output = formatComment(formatter, "// TODO:" + LONG_TODO_TEXT);
+    java.util.List<String> lines = commentLines(output);
+    assertThat(lines.size()).isAtLeast(2);
+    for (String line : lines.subList(1, lines.size())) {
+      assertThat(line).containsMatch("^//  \\S");
+    }
+    output.lines().forEach(l -> assertThat(l.length()).isAtMost(100));
+    assertThat(formatter.formatSource(output)).isEqualTo(output);
+  }
+
+  @Test
+  public void nonTodoLineCommentContinuationUnchanged() throws Exception {
+    Formatter formatter = new Formatter();
+    for (String head : new String[] {"// Note:", "// TODOS:", "// see TODO:", "// todo:"}) {
+      String output = formatComment(formatter, head + LONG_TODO_TEXT);
+      java.util.List<String> lines = commentLines(output);
+      assertThat(lines.size()).isAtLeast(2);
+      for (String line : lines.subList(1, lines.size())) {
+        assertThat(line).containsMatch("^// \\S");
+      }
+    }
+  }
+
+  @Test
+  public void trailingTodoLineComment() throws Exception {
+    String output =
+        new Formatter().formatSource("class T {\n  int x = 1; // TODO:" + LONG_TODO_TEXT + "\n}\n");
+    for (String line : commentLines(output).subList(1, commentLines(output).size())) {
+      assertThat(line).containsMatch("^//  \\S");
+    }
+  }
+
+  @Test
+  public void shortTodoLineCommentUnchanged() throws Exception {
+    String input = "class T {\n  // TODO: short\n  int x;\n}\n";
+    assertThat(new Formatter().formatSource(input)).isEqualTo(input);
+  }
 }
