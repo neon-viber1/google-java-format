@@ -32,14 +32,17 @@ final class JavaCommentsHelper implements CommentsHelper {
   private final String lineSeparator;
   private final JavaFormatterOptions options;
   private final ImmutableSet<Integer> markdownJavadocPositions;
+  private final int unformattedHeaderEnd;
 
   JavaCommentsHelper(
       String lineSeparator,
       JavaFormatterOptions options,
-      ImmutableSet<Integer> markdownJavadocPositions) {
+      ImmutableSet<Integer> markdownJavadocPositions,
+      int unformattedHeaderEnd) {
     this.lineSeparator = lineSeparator;
     this.options = options;
     this.markdownJavadocPositions = markdownJavadocPositions;
+    this.unformattedHeaderEnd = unformattedHeaderEnd;
   }
 
   @Override
@@ -51,7 +54,10 @@ final class JavaCommentsHelper implements CommentsHelper {
     if (isShebang(tok)) {
       return CharMatcher.whitespace().trimTrailingFrom(text);
     }
-    if (tok.isJavadocComment() && options.formatJavadoc()) {
+    // Javadoc-style comments before the package/imports are usually license headers; leave them
+    // as-is.
+    boolean header = tok.getPosition() < unformattedHeaderEnd;
+    if (tok.isJavadocComment() && options.formatJavadoc() && !header) {
       if (text.startsWith("///")) {
         if (markdownJavadocPositions.contains(tok.getPosition())) {
           return JavadocFormatter.formatJavadoc(text, column0, options.maxLineLength());
