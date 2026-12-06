@@ -360,6 +360,14 @@ public final class FormatterTest {
   }
 
   @Test
+  public void markdownLineCommentTabsPreserved() throws FormatterException {
+    String input = "class T {\n  /// a\tb\n  int x;\n}\n";
+    Formatter formatter =
+        new Formatter(JavaFormatterOptions.builder().formatJavadoc(false).build());
+    assertThat(formatter.formatSource(input)).isEqualTo(input);
+  }
+
+  @Test
   public void noBlankAfterLineCommentWithInteriorBlankLine() throws FormatterException {
     String input =
         """

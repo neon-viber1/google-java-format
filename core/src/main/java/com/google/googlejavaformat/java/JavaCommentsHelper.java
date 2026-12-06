@@ -153,8 +153,11 @@ final class JavaCommentsHelper implements CommentsHelper {
     }
     List<String> result = new ArrayList<>();
     for (String line : lines) {
-      // Replace tabs in line comments with a single space.
-      line = TABS.matcher(line).replaceAll(" ");
+      // Replace tabs in line comments with a single space. Markdown `///` comments are left alone,
+      // since tabs may be significant in code blocks.
+      if (!(line.startsWith("///") && !line.startsWith("////"))) {
+        line = TABS.matcher(line).replaceAll(" ");
+      }
       // Add missing leading spaces to line comments: `//foo` -> `// foo`.
       Matcher matcher = LINE_COMMENT_MISSING_SPACE_PREFIX.matcher(line);
       if (matcher.find() && !LINE_COMMENT_NO_SPACE_PREFIX.matcher(line).find()) {
