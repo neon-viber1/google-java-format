@@ -32,14 +32,15 @@ import com.google.googlejavaformat.Input.Token;
 import com.google.googlejavaformat.Newlines;
 import com.google.googlejavaformat.OpsBuilder.BlankLineWanted;
 import com.google.googlejavaformat.Output;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.function.IntFunction;
 import java.util.function.ToIntFunction;
+import java.util.regex.Matcher;
 
 /*
  * Throughout this file, {@code i} is an index for input lines, {@code j} is an index for output
@@ -52,7 +53,7 @@ import java.util.function.ToIntFunction;
 public final class JavaOutput extends Output {
   private final String lineSeparator;
   private final Input javaInput; // Used to follow along while emitting the output.
-  private Set<Integer> verbatimComments = Set.of();
+  private final ArrayDeque<String> verbatimComments = new ArrayDeque<>();
   private final CommentsHelper commentsHelper; // Used to re-flow comments.
   private final IntFunction<String> indentFunction;
   private final ToIntFunction<CharSequence> visualLength;
@@ -132,7 +133,11 @@ public final class JavaOutput extends Output {
   // TODO(user): Add invariant.
   @Override
   public void append(String text, Range<Integer> range) {
-    boolean verbatim = !range.isEmpty() && verbatimComments.contains(range.lowerEndpoint());
+    // Header comments are the first comments to be emitted, in order.
+    boolean verbatim = !verbatimComments.isEmpty() && text.equals(verbatimComments.peek());
+    if (verbatim) {
+      verbatimComments.poll();
+    }
     if (!range.isEmpty()) {
       boolean sawNewlines = false;
       // Skip over input line we've passed.
@@ -226,10 +231,13 @@ public final class JavaOutput extends Output {
     }
   }
 
-  /// Sets the indices of the comments that are emitted as written, so trailing whitespace in them
-  /// is kept.
-  void setVerbatimComments(Set<Integer> verbatimComments) {
-    this.verbatimComments = verbatimComments;
+  /// Sets the text, in output order, of the leading comments that are emitted as written, so
+  /// trailing whitespace in them is kept.
+  void setVerbatimComments(List<String> texts) {
+    verbatimComments.clear();
+    for (String text : texts) {
+      verbatimComments.add(text.replaceAll("\\R", Matcher.quoteReplacement(lineSeparator)));
+    }
   }
 
   // Ends the lines that precede the text about to be appended.

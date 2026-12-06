@@ -1554,4 +1554,15 @@ class T {
         "package p;\n\nimport java.util.List;\n\n" + license("/**", "") + "class A {}\n";
     assertThat(new Formatter().formatSource(afterImport)).contains("<p>Licensed");
   }
+
+  @Test
+  public void headerDoesNotAffectOtherBlockCommentsWithBlankLines() throws Exception {
+    String input =
+        license("/*", " ")
+            + "\npackage p;\n\nclass A {\n  /*\n   * a\n\n   * b\n   */\n  int x;\n}\n";
+    String output = new Formatter().formatSource(input);
+    assertThat(output).contains(" * \n");
+    assertThat(output.substring(license("/*", " ").length())).doesNotContain(" \n");
+    assertThat(new Formatter().formatSource(output)).isEqualTo(output);
+  }
 }

@@ -14,6 +14,7 @@
 
 package com.google.googlejavaformat.java;
 
+import static com.google.common.collect.ImmutableList.toImmutableList;
 import static com.google.common.collect.ImmutableSet.toImmutableSet;
 
 import com.google.common.collect.ImmutableList;
@@ -123,7 +124,7 @@ public final class Formatter {
         headerComments.stream().map(Input.Tok::getPosition).collect(toImmutableSet());
     builder.setHeaderCommentPositions(headerCommentPositions);
     javaOutput.setVerbatimComments(
-        headerComments.stream().map(Input.Tok::getIndex).collect(toImmutableSet()));
+        headerComments.stream().map(Input.Tok::getOriginalText).collect(toImmutableList()));
     ImmutableSet.Builder<Integer> markdownJavadocPositions = ImmutableSet.builder();
     // Output the compilation unit.
     JavaInputAstVisitor visitor =
