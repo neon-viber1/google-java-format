@@ -170,6 +170,15 @@ class GitGoogleJavaFormatTest(unittest.TestCase):
     self.run_tool('--', 'C.java', cwd=sub)
     self.assertEqual(self.calls()[0][-1], 'sub/dir/C.java')
 
+  def test_relative_diff_script_from_subdirectory(self):
+    self.five('sub/dir/C.java')
+    self.write('sub/dir/C.java', 'line1\n\tline2\nline3\nline4\nline5\n')
+    sub = os.path.join(self.repo, 'sub', 'dir')
+    rel = os.path.relpath(os.path.join(HERE, 'google-java-format-diff.py'), sub)
+    p = self.run_tool('--diff-script', rel, cwd=sub)
+    self.assertEqual(p.returncode, 0, p.stderr)
+    self.assertEqual(self.calls()[0][-1], 'sub/dir/C.java')
+
   def test_hostile_git_config(self):
     self.five()
     self.git('config', 'diff.noprefix', 'true')

@@ -78,7 +78,7 @@ def absolutize(value):
 def run_diff_script(diff, args, toplevel):
   if b'\n+++ ' not in b'\n' + diff:
     return 0
-  cmd = [sys.executable, args.diff_script, '-p1']
+  cmd = [sys.executable, os.path.abspath(args.diff_script), '-p1']
   if args.i:
     cmd.append('-i')
   if args.verbose:
