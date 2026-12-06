@@ -14,6 +14,7 @@
 
 package com.google.googlejavaformat.java;
 
+import com.google.common.collect.ImmutableRangeSet;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
 import com.google.common.collect.Iterators;
@@ -34,6 +35,7 @@ import com.sun.tools.javac.util.Context;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Iterator;
 import java.util.List;
 import javax.tools.Diagnostic;
 import javax.tools.JavaFileObject;
@@ -199,15 +201,69 @@ public final class Formatter {
                 cleaned.unit(),
                 cleaned.toks(),
                 cleaned.javaInput()));
+    ImmutableRangeSet<Integer> formattedRanges = formatted.mapRanges(cleaned.characterRanges());
+    // Wrapping a trailing line comment puts its continuation lines in the position of standalone
+    // comments, which are laid out differently when the output is parsed again. Format the output
+    // again while that is the case, so that formatting is idempotent. The bound is a safety net:
+    // in practice a single extra pass reaches a fixed point.
+    for (int i = 0; i < MAX_COMMENT_WRAP_PASSES && hasWrappedTrailingLineComment(formatted.contents()); i++) {
+      Edit again =
+          Edit.apply(
+              formatted.contents(),
+              getFormatReplacements(
+                  formatted.contents(),
+                  formattedRanges.asRanges(),
+                  options.cleanup(),
+                  /* unit= */ null,
+                  /* cachedToks= */ null,
+                  /* cachedJavaInput= */ null));
+      boolean changed = !again.contents().equals(formatted.contents());
+      formattedRanges = again.mapRanges(formattedRanges.asRanges());
+      formatted = again;
+      if (!changed) {
+        break;
+      }
+    }
     if (reflowLongStrings) {
       // Only reflow long strings in the requested ranges, mapped onto the formatted output.
       return StringWrapper.wrap(
-          options.maxLineLength(),
-          formatted.contents(),
-          this,
-          formatted.mapRanges(cleaned.characterRanges()));
+          options.maxLineLength(), formatted.contents(), this, formattedRanges);
     }
     return formatted.contents();
+  }
+
+  private static final int MAX_COMMENT_WRAP_PASSES = 2;
+
+  /// Returns true if the output contains a line ending in a `//` comment that is directly followed
+  /// by a line containing only a `//` comment, where the first word of the second comment would not
+  /// have fit on the first line. That is the shape produced by wrapping a trailing line comment.
+  /// This is a conservative textual check, used only to avoid a second formatting pass for most
+  /// inputs.
+  boolean hasWrappedTrailingLineComment(String contents) {
+    Iterator<String> lines = Newlines.lineIterator(contents);
+    String previous = null;
+    while (lines.hasNext()) {
+      String line = lines.next();
+      String stripped = line.strip();
+      if (previous != null && stripped.startsWith("//")) {
+        int idx = previous.indexOf("//");
+        // Require code before the comment: a standalone comment block filled close to the column
+        // limit has the same shape, but is already stable.
+        if (idx > 0
+            && Character.isWhitespace(previous.charAt(idx - 1))
+            && !previous.substring(0, idx).isBlank()) {
+          String text = stripped.substring(2).strip();
+          int space = text.indexOf(' ');
+          String firstWord = space < 0 ? text : text.substring(0, space);
+          if (previous.stripTrailing().length() + 1 + firstWord.length()
+              > options.maxLineLength()) {
+            return true;
+          }
+        }
+      }
+      previous = line;
+    }
+    return false;
   }
 
   /// Formats an input string (a Java compilation unit) and fixes imports.

@@ -76,6 +76,52 @@ public final class FormatterTest {
   }
 
   @Test
+  public void wrappedTrailingLineCommentIsIdempotent() throws Exception {
+    String input =
+        "public class Test { // This is a very long comment that is very long and needs to be line"
+            + " broken because it is long\n}\n";
+    for (Style style : Style.values()) {
+      Formatter formatter =
+          new Formatter(JavaFormatterOptions.builder().style(style).build());
+      String once = formatter.formatSource(input);
+      assertThat(formatter.formatSource(once)).isEqualTo(once);
+      for (String line : once.split("\n")) {
+        assertThat(line.length()).isAtMost(100);
+      }
+    }
+  }
+
+  @Test
+  public void trailingLineCommentFollowedByStandaloneCommentIsUnchanged() throws Exception {
+    String input =
+        """
+        class T {
+          int x; // note
+          // comment
+          String s = "http://example.com";
+          // another
+        }
+        """;
+    assertThat(new Formatter().formatSource(input)).isEqualTo(input);
+  }
+
+  @Test
+  public void filledStandaloneCommentBlockDoesNotTriggerExtraPass() throws Exception {
+    String words = "word ".repeat(30);
+    String line1 = "  // " + words.substring(0, 94).stripTrailing();
+    String block = "class T {\n" + line1 + "\n  // overflowing second line\n  int x;\n}\n";
+    Formatter formatter = new Formatter();
+    assertThat(line1.length()).isAtLeast(95);
+    assertThat(formatter.hasWrappedTrailingLineComment(block)).isFalse();
+    assertThat(formatter.formatSource(formatter.formatSource(block)))
+        .isEqualTo(formatter.formatSource(block));
+    String trailing =
+        "class T {\n  int x; // " + words.substring(0, 80).stripTrailing()
+            + "\n  // overflowing second line\n}\n";
+    assertThat(formatter.hasWrappedTrailingLineComment(trailing)).isTrue();
+  }
+
+  @Test
   public void testFormatNonJavaFiles() throws Exception {
     StringWriter out = new StringWriter();
     StringWriter err = new StringWriter();
@@ -537,7 +583,7 @@ class T {
   public static void main(
       String[]
           args) { // one long incredibly unbroken sentence moving from topic to topic so that no-one
-                  // had a chance to interrupt;
+    // had a chance to interrupt;
   }
 }
 """);

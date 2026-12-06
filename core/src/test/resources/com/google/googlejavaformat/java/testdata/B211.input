@@ -1,0 +1,30 @@
+public class B211 { // This is a very long comment that is very long and needs to be line broken because it is long
+}
+
+class Chain {
+  void f() {
+    foo.bar()
+        .add("blort", blort)
+        .add("more-blort", moreBlort) // with a long-winded line-comment which makes the line longer than a hundred or so characters
+        .add("morx", fleem);
+  }
+
+  void g() {
+    foo.bar()
+        .add("more-blort", moreBlort) // this trailing comment is so long that it needs to be wrapped onto more than two lines, since each line is limited to a hundred columns, and this one just keeps going and going
+        .add("morx", fleem);
+  }
+
+  class Deep {
+    class Deeper {
+      void h() {
+        if (x) {
+          if (y) {
+            call(argumentNumberOne, argumentNumberTwo) // a trailing comment on a deeply indented line that is too long
+                .more();
+          }
+        }
+      }
+    }
+  }
+}
