@@ -1419,4 +1419,36 @@ class T {
         """;
     assertThat(new Formatter().formatSource(input)).isEqualTo(expected);
   }
+
+  @Test
+  public void textBlockInTernaryAosp() throws Exception {
+    String input =
+        """
+        class T {
+          String a = flag ? \"\"\"
+              yes
+              \"\"\" : \"\"\"
+              no
+              \"\"\";
+        }
+        """;
+    String expected =
+        """
+        class T {
+            String a =
+                    flag
+                            ?
+                                    \"\"\"
+                                    yes
+                                    \"\"\"
+                            :
+                                    \"\"\"
+                                    no
+                                    \"\"\";
+        }
+        """;
+    Formatter formatter =
+        new Formatter(JavaFormatterOptions.builder().style(JavaFormatterOptions.Style.AOSP).build());
+    assertThat(formatter.formatSource(input)).isEqualTo(expected);
+  }
 }
