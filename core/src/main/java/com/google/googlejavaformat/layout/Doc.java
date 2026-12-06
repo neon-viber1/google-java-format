@@ -14,6 +14,7 @@
 
 package com.google.googlejavaformat.layout;
 
+import static java.lang.Math.min;
 import static java.util.Objects.requireNonNull;
 
 import com.google.common.collect.DiscreteDomain;
@@ -23,6 +24,7 @@ import com.google.googlejavaformat.CommentsHelper;
 import com.google.googlejavaformat.Doc.Token.RealOrImaginary;
 import com.google.googlejavaformat.Indent;
 import com.google.googlejavaformat.Input;
+import com.google.googlejavaformat.LineComments;
 import com.google.googlejavaformat.Newlines;
 import com.google.googlejavaformat.Output.BreakTag;
 import java.util.List;
@@ -60,6 +62,7 @@ public sealed interface Doc
     permits Doc.Text,
         Doc.Lines,
         Doc.Tok,
+        Doc.LineCommentContinuation,
         Doc.Space,
         Doc.HeaderMark,
         Doc.Break,
@@ -156,22 +159,41 @@ public sealed interface Doc
   ///
   /// When its enclosing group is broken a comment is re-formatted by a [CommentsHelper] for the
   /// column it starts at; otherwise it's written as [#flat].
-  record Tok(Input.Tok tok, Range<Integer> range) implements Doc {
+  ///
+  /// A `trailing` `//` comment follows code on the same line. Only the first line of its wrapped
+  /// text stays on that line; the remaining lines are written by the [LineCommentContinuation] that
+  /// follows it, at the indentation of the next token's comments. That is where they end up when
+  /// the output is formatted again, where they are comments of their own, so wrapping a trailing
+  /// comment is idempotent.
+  record Tok(Input.Tok tok, Range<Integer> range, boolean trailing) implements Doc {
     public Tok {
       requireNonNull(tok, "tok");
       requireNonNull(range, "range");
     }
 
     public Tok(Input.Tok tok) {
-      this(tok, Range.singleton(tok.getIndex()).canonical(DiscreteDomain.integers()));
+      this(tok, /* trailing= */ false);
+    }
+
+    public Tok(Input.Tok tok, boolean trailing) {
+      this(tok, Range.singleton(tok.getIndex()).canonical(DiscreteDomain.integers()), trailing);
     }
 
     /// Only the first line of a multi-line comment counts towards the width (more precisely, the
     /// offset of its second line). Any other text that contains a newline never fits.
+    ///
+    /// A line comment that is too long is wrapped, so only the part of it before the first place it
+    /// can be split counts. That doesn't depend on whether the comment has already been wrapped.
     @Override
     public int width() {
       int idx = Newlines.firstBreak(tok.getOriginalText());
       if (idx == -1) {
+        if (tok.isSlashSlashComment()) {
+          int minimum = LineComments.minimumFirstLineWidth(tok.getOriginalText());
+          if (minimum >= 0) {
+            return min(minimum, flat().length());
+          }
+        }
         return flat().length();
       }
       return tok.isComment() ? idx : MAX_LINE_WIDTH;
@@ -188,6 +210,35 @@ public sealed interface Doc
         return "// " + tok.getOriginalText().substring("//".length());
       }
       return CommentsHelper.reformatParameterComment(tok).orElse(tok.getOriginalText());
+    }
+  }
+
+  /// The lines of a trailing `//` comment that don't fit on the line of the code it follows. It is
+  /// placed where the comments before the next token start, and writes the lines of its `source`
+  /// that [Tok] didn't write as comments of their own, on the line following it, at the indent of
+  /// comments before that token. It writes nothing if the comment wasn't wrapped.
+  ///
+  /// It can never be laid out flat, like the forced break that a comment before the next token
+  /// would have.
+  record LineCommentContinuation(Tok source, Indent plusIndent) implements Doc {
+    public LineCommentContinuation {
+      requireNonNull(source, "source");
+      requireNonNull(plusIndent, "plusIndent");
+    }
+
+    @Override
+    public int width() {
+      return MAX_LINE_WIDTH;
+    }
+
+    @Override
+    public void appendFlat(StringBuilder sb) {
+      throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public Range<Integer> range() {
+      return source.range();
     }
   }
 
@@ -264,7 +315,16 @@ public sealed interface Doc
 
   /// A unit of layout: either laid out flat, or split at its direct [Break]s. When broken, the
   /// indent for its breaks is the enclosing indent plus `plusIndent`.
-  record Group(Indent plusIndent, ImmutableList<Doc> docs, int width, Range<Integer> range)
+  ///
+  /// @param hasTrailingComment whether it contains a [Tok#trailing] comment, which has to be
+  ///   rewritten even if the group is laid out flat, since its width only counts the part of it
+  ///   that can't be wrapped
+  record Group(
+      Indent plusIndent,
+      ImmutableList<Doc> docs,
+      int width,
+      Range<Integer> range,
+      boolean hasTrailingComment)
       implements Doc {
     public Group {
       requireNonNull(plusIndent, "plusIndent");
@@ -273,7 +333,19 @@ public sealed interface Doc
     }
 
     public Group(Indent plusIndent, ImmutableList<Doc> docs) {
-      this(plusIndent, docs, totalWidth(docs), computeRange(docs));
+      this(plusIndent, docs, totalWidth(docs), computeRange(docs), anyTrailingComment(docs));
+    }
+
+    private static boolean anyTrailingComment(List<? extends Doc> docs) {
+      return docs.stream()
+          .anyMatch(
+              doc ->
+                  switch (doc) {
+                    case Tok t -> t.trailing();
+                    case Group g -> g.hasTrailingComment();
+                    case Choice c -> c.fallback().hasTrailingComment();
+                    default -> false;
+                  });
     }
 
     /// Returns the sum of the widths of `docs`, saturating at [#MAX_LINE_WIDTH].

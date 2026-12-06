@@ -21,6 +21,8 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.Assert.assertThrows;
 
 import com.google.common.base.Enums;
+import com.google.common.collect.ImmutableList;
+import com.google.common.collect.Range;
 import com.google.common.io.CharStreams;
 import com.google.googlejavaformat.java.JavaFormatterOptions.Style;
 import java.io.ByteArrayInputStream;
@@ -534,10 +536,8 @@ class T {
         .isEqualTo(
 """
 class T {
-  public static void main(
-      String[]
-          args) { // one long incredibly unbroken sentence moving from topic to topic so that no-one
-                  // had a chance to interrupt;
+  public static void main(String[] args) { // one long incredibly unbroken sentence moving from
+    // topic to topic so that no-one had a chance to interrupt;
   }
 }
 """);
@@ -894,6 +894,136 @@ class T {
         }
         """;
     assertThat(new Formatter().formatSource(input)).isEqualTo(expected);
+  }
+
+  private static final String TRAILING_COMMENT_INPUT =
+      """
+      public class Test { // This is a very long comment that is very long and needs to be line broken because it is long
+      }
+      """;
+
+  private static final String CHAIN_INPUT =
+      """
+      class Chain {
+        String f() {
+          return MoreObjects.toStringHelper(this)
+              .add("blort", blort)
+              .add("more-blort", moreBlort) // with a long-winded line-comment which makes the line than a hundred or so characters
+              .add("morx", fleem)
+              .toString();
+        }
+      }
+      """;
+
+  private static void assertFixedPoint(String input, JavaFormatterOptions options)
+      throws FormatterException {
+    Formatter formatter = new Formatter(options);
+    String once = formatter.formatSource(input);
+    assertThat(formatter.formatSource(once)).isEqualTo(once);
+  }
+
+  @Test
+  public void wrapTrailingLineComment_isIdempotent() throws Exception {
+    String expected =
+        """
+        public class Test { // This is a very long comment that is very long and needs to be line broken
+          // because it is long
+        }
+        """;
+    Formatter formatter = new Formatter();
+    String output = formatter.formatSource(TRAILING_COMMENT_INPUT);
+    assertThat(output).isEqualTo(expected);
+    assertThat(formatter.formatSource(output)).isEqualTo(output);
+  }
+
+  @Test
+  public void wrapTrailingLineComment_methodChain() throws Exception {
+    String expected =
+        """
+        class Chain {
+          String f() {
+            return MoreObjects.toStringHelper(this)
+                .add("blort", blort)
+                .add("more-blort", moreBlort) // with a long-winded line-comment which makes the line than a
+                // hundred or so characters
+                .add("morx", fleem)
+                .toString();
+          }
+        }
+        """;
+    Formatter formatter = new Formatter();
+    String output = formatter.formatSource(CHAIN_INPUT);
+    assertThat(output).isEqualTo(expected);
+    assertThat(formatter.formatSource(output)).isEqualTo(output);
+  }
+
+  @Test
+  public void wrapTrailingLineComment_isIdempotentForOtherOptions() throws Exception {
+    for (String input : new String[] {TRAILING_COMMENT_INPUT, CHAIN_INPUT}) {
+      assertFixedPoint(input, JavaFormatterOptions.builder().style(Style.AOSP).build());
+      assertFixedPoint(
+          input,
+          JavaFormatterOptions.builder()
+              .style(Style.GOOGLE.toBuilder().maxLineLength(60).build())
+              .build());
+    }
+  }
+
+  @Test
+  public void wrapTrailingLineComment_maxLineLength() throws Exception {
+    Formatter formatter =
+        new Formatter(
+            JavaFormatterOptions.builder()
+                .style(Style.GOOGLE.toBuilder().maxLineLength(40).build())
+                .build());
+    String output =
+        formatter.formatSource(
+            """
+            class T {
+              void f() {
+                foo(); // one two three four five six seven eight nine ten
+              }
+            }
+            """);
+    assertThat(output)
+        .isEqualTo(
+            """
+            class T {
+              void f() {
+                foo(); // one two three four five
+                // six seven eight nine ten
+              }
+            }
+            """);
+    assertThat(formatter.formatSource(output)).isEqualTo(output);
+  }
+
+  @Test
+  public void wrapTrailingLineComment_partialFormatting() throws Exception {
+    String input =
+        """
+        class T {
+          void f() {
+            foo(); // one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen
+          }
+        }
+        """;
+    String output =
+        new Formatter().formatSource(input, ImmutableList.of(Range.closedOpen(0, input.length())));
+    assertThat(output)
+        .isEqualTo(
+            """
+            class T {
+              void f() {
+                foo(); // one two three four five six seven eight nine ten eleven twelve thirteen fourteen
+                // fifteen
+              }
+            }
+            """);
+    assertThat(
+            new Formatter()
+                .formatSource(output, ImmutableList.of(Range.closedOpen(0, output.length()))))
+        .isEqualTo(output);
   }
 
   @Test

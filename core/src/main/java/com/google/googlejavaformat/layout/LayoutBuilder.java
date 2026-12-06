@@ -17,6 +17,7 @@ package com.google.googlejavaformat.layout;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static java.lang.Math.max;
 import static java.lang.Math.min;
+import static java.util.Objects.requireNonNull;
 
 import com.google.common.base.MoreObjects;
 import com.google.common.base.Preconditions;
@@ -43,7 +44,9 @@ import com.google.googlejavaformat.Output;
 import com.google.googlejavaformat.Output.BreakTag;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /// A builder that interfaces with AST visitors and directly produces a declarative [Doc] layout
@@ -442,19 +445,41 @@ public final class LayoutBuilder {
   /// the index in `events` that they should be inserted before.
   private ListMultimap<Integer, Event> commentEvents() {
     ListMultimap<Integer, Event> tokEvents = ArrayListMultimap.create();
+    // The trailing line comment that was most recently added, if the rest of its text still has to
+    // be written before the next token.
+    TokOp pendingTrailingComment = null;
     for (int i = 0; i < events.size(); i++) {
       if (events.get(i) instanceof TokenOp tokenOp) {
         // Insert toksBefore before any groups the token opens, and toksAfter after any groups it
         // closes.
         List<Event> before = tokEvents.get(firstOpenBefore(i));
         List<Event> after = tokEvents.get(lastCloseAfter(i) + 1);
+        if (pendingTrailingComment != null) {
+          // Where the comments before this token start, which is where the second and following
+          // lines of a wrapped trailing comment go. That is also where they end up when the output
+          // is formatted again, as comments of their own.
+          before.add(
+              new ContinuationOp(
+                  pendingTrailingComment,
+                  tokenOp.realOrImaginary().isReal() ? tokenOp.plusIndentCommentsBefore() : ZERO));
+          pendingTrailingComment = null;
+        }
         if (tokenOp.realOrImaginary().isReal()) {
           addToksBefore(tokenOp, before);
+          int firstNew = after.size();
           addToksAfter(tokenOp, after);
+          for (Event event : after.subList(firstNew, after.size())) {
+            if (event instanceof TokOp tokOp && tokOp.trailing()) {
+              pendingTrailingComment = tokOp;
+            }
+          }
         } else {
           addImaginaryToks(tokenOp.token(), before, after);
         }
       }
+    }
+    if (pendingTrailingComment != null) {
+      tokEvents.put(events.size(), new ContinuationOp(pendingTrailingComment, ZERO));
     }
     return tokEvents;
   }
@@ -496,7 +521,7 @@ public final class LayoutBuilder {
                 "",
                 tokenOp.plusIndentCommentsBefore(),
                 Optional.empty()));
-        out.add(new TokOp(tokBefore));
+        out.add(new TokOp(tokBefore, /* trailing= */ false));
         if (tokBefore.isSlashSlashComment()) {
           out.add(forcedLineBreak());
         }
@@ -536,7 +561,7 @@ public final class LayoutBuilder {
           breakAfter
               ? forcedLineBreak(tokenOp.breakAndIndentTrailingComment().orElse(ZERO))
               : new SpaceOp());
-      out.add(new TokOp(tokAfter));
+      out.add(new TokOp(tokAfter, /* trailing= */ tokAfter.isSlashSlashComment() && !breakAfter));
       // OpsBuilder adds two forced breaks after a trailing `///` comment (which is both a line
       // comment and a doc comment); one is enough.
       if (breakAfter || tokAfter.isSlashSlashComment()) {
@@ -561,10 +586,10 @@ public final class LayoutBuilder {
       if (lastWasComment && newlines > 0) {
         before.add(forcedLineBreak());
       }
-      before.add(new TokOp(tokBefore));
+      before.add(new TokOp(tokBefore, /* trailing= */ false));
     }
     for (Input.Tok tokAfter : token.getToksAfter()) {
-      after.add(new TokOp(tokAfter));
+      after.add(new TokOp(tokAfter, /* trailing= */ false));
     }
   }
 
@@ -630,6 +655,7 @@ public final class LayoutBuilder {
     ArrayDeque<LevelBuilder> stack = new ArrayDeque<>();
     stack.addLast(base);
     LevelBuilder appendLevel = base;
+    Map<TokOp, Doc.Tok> docs = new IdentityHashMap<>();
     for (Event ev : events) {
       switch (ev) {
         case Open open -> stack.addLast(new LevelBuilder(open));
@@ -649,7 +675,15 @@ public final class LayoutBuilder {
                   ? new Doc.Lines(tokenOp.linesIndentedToTokenStart().get(), range)
                   : new Doc.Text(tok.getOriginalText(), range));
         }
-        case TokOp tokOp -> appendLevel.add(new Doc.Tok(tokOp.tok()));
+        case TokOp tokOp -> {
+          Doc.Tok doc = new Doc.Tok(tokOp.tok(), tokOp.trailing());
+          docs.put(tokOp, doc);
+          appendLevel.add(doc);
+        }
+        case ContinuationOp continuation ->
+            appendLevel.add(
+                new Doc.LineCommentContinuation(
+                    requireNonNull(docs.get(continuation.source())), continuation.plusIndent()));
         case HugPointOp hugPointOp -> appendLevel.add(hugPointOp.hugPoint().marker);
         case FenceComments unused -> {}
         // Header marks are added to the innermost open level rather than appendLevel, so that the
@@ -796,6 +830,7 @@ public final class LayoutBuilder {
           LineBreak,
           TokenOp,
           TokOp,
+          ContinuationOp,
           SpaceOp,
           HugPointOp,
           FenceComments,
@@ -839,7 +874,11 @@ public final class LayoutBuilder {
       Optional<ImmutableList<String>> linesIndentedToTokenStart)
       implements Event {}
 
-  private record TokOp(Input.Tok tok) implements Event {}
+  /// @param trailing whether this is a `//` comment that follows code on the same line
+  private record TokOp(Input.Tok tok, boolean trailing) implements Event {}
+
+  /// The rest of the wrapped text of a trailing line comment; see [Doc.LineCommentContinuation].
+  private record ContinuationOp(TokOp source, Indent plusIndent) implements Event {}
 
   private record SpaceOp() implements Event {}
 
