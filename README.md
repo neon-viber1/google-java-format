@@ -218,9 +218,12 @@ and each of them can be turned off:
 
 *   `--cleanup=false` disables small cleanups such as removing redundant
     semicolons, empty annotation parentheses (`@Foo()` to `@Foo`), and
-    parentheses around a single lambda parameter (`(x) -> ...` to `x -> ...`).
-    Cleanups are enabled by default, and only apply to the lines being
-    formatted.
+    parentheses around a single lambda parameter (`(x) -> ...` to `x -> ...`),
+    as well as escaping tabs and other non-space whitespace in string and
+    character literals, and rewriting octal and Unicode escapes of characters
+    that have a special escape (such as `\t`, `\n` and `\\`) to that escape. Text
+    blocks are not changed. Cleanups are enabled by default, and only apply to
+    the lines being formatted.
 *   `--skip-sorting-imports` and `--skip-removing-unused-imports` disable import
     sorting and unused import removal (`--fix-imports-only` does only those, and
     no other formatting).
