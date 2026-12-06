@@ -31,6 +31,25 @@ information on this issue is given
 2) You can find the built plugin in
 `eclipse_plugin/target/google-java-format-eclipse-plugin-<version>.jar`
 
+#### Building the p2 repository (update site)
+
+The root `pom.xml` `eclipse` profile also builds two sibling modules next to
+`eclipse_plugin`: `eclipse_feature` (the `google-java-format-eclipse-plugin.feature`
+feature) and `eclipse_repository` (a p2 repository with a `google-java-format`
+category). To build all three, run `mvn clean install -Dtycho.localArtifacts=ignore`
+from the repository root. The p2 repository is written to
+`eclipse_repository/target/repository/` and zipped as
+`eclipse_repository/target/google-java-format-eclipse-plugin-repository-<version>.zip`.
+
+To install it in Eclipse, choose "Help" > "Install New Software..." > "Add..." >
+"Archive...", select the zip, and select the `google-java-format` category.
+The `--add-exports` options from the main README are still required.
+
+`mvn tycho-versions:update-eclipse-metadata` (run in each of `eclipse_plugin`,
+`eclipse_feature` and `eclipse_repository`) keeps `META-INF/MANIFEST.MF` and
+`feature.xml` in sync with the pom version
+(`category.xml` refers to the feature without a version).
+
 #### Building against a local (snapshot) release of the core
 
 With the current build setup, the Eclipse plugin build pulls the needed build

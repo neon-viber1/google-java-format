@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<site>
+   <feature id="google-java-format-eclipse-plugin.feature">
+      <category name="google-java-format"/>
+   </feature>
+   <category-def name="google-java-format" label="google-java-format">
+      <description>
+         A Java source code formatter that follows Google Java Style.
+      </description>
+   </category-def>
+</site>
